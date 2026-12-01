@@ -3,7 +3,6 @@ import { ref, onValue, update } from 'firebase/database';
 import {
   LayoutDashboard,
   Radio,
-  Images,
   Monitor,
   Menu,
   X,
@@ -13,20 +12,26 @@ import {
   AlertCircle,
   ArrowRight,
   RefreshCw,
-  FileText,
-  Video,
-  Image as ImageIcon,
 } from 'lucide-react';
 import { db } from './firebase';
-import { AdminTab, DispatchStatus, GalleryMediaItem, OECRecord } from './types';
 import {
+  AdminTab,
+  DispatchStatus,
+  OECRecord,
+  BoardAngle,
+  BoardAnimationEffect,
+  SignalColors,
+} from './types';
+import {
+  DEFAULT_SIGNAL_COLORS,
+  normalizeDispatchStatus,
+  getStatusLedStyle,
   getTheme,
   getSpeedDetails,
   getScrollDurationSeconds,
   getTickerAnimationStyle,
 } from './constants/themes';
 import { LedBoardModule } from './components/LedBoardModule';
-import { GalleryModule } from './components/GalleryModule';
 
 const DEFAULT_TICKER_TEXT =
   'ATTENTION DEPARTING OVERSEAS PERSONNEL: ENSURE VALID OEC STAMP BEFORE REACHING IMMIGRATION • GATE CLOSES 20 MIN PRIOR TO DEPARTURE';
@@ -40,12 +45,12 @@ export const AdminConsole: React.FC<{ onOpenBoard?: () => void }> = ({ onOpenBoa
   const [records, setRecords] = useState<OECRecord[]>([]);
   const [isLoadingRecords, setIsLoadingRecords] = useState(true);
 
-  const [mediaItems, setMediaItems] = useState<GalleryMediaItem[]>([]);
-  const [isLoadingMedia, setIsLoadingMedia] = useState(true);
-
   // /oec_board_settings states
   const [selectedThemeId, setSelectedThemeId] = useState('classic-green');
   const [animationSpeed, setAnimationSpeed] = useState(3);
+  const [boardAngle, setBoardAngle] = useState<BoardAngle>('Straight');
+  const [animationEffect, setAnimationEffect] = useState<BoardAnimationEffect>('Flip');
+  const [signalColors, setSignalColors] = useState<SignalColors>(DEFAULT_SIGNAL_COLORS);
 
   // /scrolling_text_settings states
   const [scrollingText, setScrollingText] = useState(DEFAULT_TICKER_TEXT);
@@ -89,13 +94,16 @@ export const AdminConsole: React.FC<{ onOpenBoard?: () => void }> = ({ onOpenBoa
               if (item) {
                 const d = item.dataInfo || item.oecNumber || item.oec || item.flight || '';
                 const b = item.boardInfo || item.countryInfo || item.country || item.origin || '';
+                const norm = normalizeDispatchStatus(item.status);
+                const statusVal: DispatchStatus =
+                  norm === 'PENDING' ? 'Pending' : norm === 'INACTIVE' ? 'Inactive' : 'Active';
                 list.push({
                   ...item,
                   id: String(idx),
                   dataInfo: d,
                   boardInfo: b,
                   progress: item.progress || item.time || item.departure || '',
-                  status: item.status || 'Active',
+                  status: statusVal,
                 });
               }
             });
@@ -104,13 +112,16 @@ export const AdminConsole: React.FC<{ onOpenBoard?: () => void }> = ({ onOpenBoa
               if (item && typeof item === 'object') {
                 const d = item.dataInfo || item.oecNumber || item.oec || item.flight || '';
                 const b = item.boardInfo || item.countryInfo || item.country || item.origin || '';
+                const norm = normalizeDispatchStatus(item.status);
+                const statusVal: DispatchStatus =
+                  norm === 'PENDING' ? 'Pending' : norm === 'INACTIVE' ? 'Inactive' : 'Active';
                 list.push({
                   ...item,
                   id: key,
                   dataInfo: d,
                   boardInfo: b,
                   progress: item.progress || item.time || item.departure || '',
-                  status: item.status || 'Active',
+                  status: statusVal,
                 });
               }
             });
@@ -137,6 +148,10 @@ export const AdminConsole: React.FC<{ onOpenBoard?: () => void }> = ({ onOpenBoa
         setSelectedThemeId(themeIdFromDb);
         if (typeof val.animationSpeed === 'number') {
           setAnimationSpeed(val.animationSpeed);
+        } else if (val.animationSpeedMode === 'Fast') {
+          setAnimationSpeed(5);
+        } else if (val.animationSpeedMode === 'Slow') {
+          setAnimationSpeed(1);
         } else if (val.speed) {
           const num = parseInt(val.speed, 10);
           if (num <= 4) setAnimationSpeed(5);
@@ -144,6 +159,19 @@ export const AdminConsole: React.FC<{ onOpenBoard?: () => void }> = ({ onOpenBoa
           else if (num <= 8) setAnimationSpeed(3);
           else if (num <= 10) setAnimationSpeed(2);
           else setAnimationSpeed(1);
+        }
+        if (val.boardAngle) {
+          setBoardAngle(val.boardAngle as BoardAngle);
+        }
+        if (val.animationEffect) {
+          setAnimationEffect(val.animationEffect as BoardAnimationEffect);
+        }
+        if (val.signalColors && typeof val.signalColors === 'object') {
+          setSignalColors({
+            active: val.signalColors.active || DEFAULT_SIGNAL_COLORS.active,
+            pending: val.signalColors.pending || DEFAULT_SIGNAL_COLORS.pending,
+            inactive: val.signalColors.inactive || DEFAULT_SIGNAL_COLORS.inactive,
+          });
         }
       }
     });
@@ -179,73 +207,10 @@ export const AdminConsole: React.FC<{ onOpenBoard?: () => void }> = ({ onOpenBoa
     return () => unsub();
   }, []);
 
-  // 5. Real-time listener: /website_gallery
-  useEffect(() => {
-    setIsLoadingMedia(true);
-    const galleryRef = ref(db, 'website_gallery');
-    const unsub = onValue(
-      galleryRef,
-      (snapshot) => {
-        const val = snapshot.val();
-        const list: GalleryMediaItem[] = [];
-        if (val) {
-          if (Array.isArray(val)) {
-            val.forEach((item, idx) => {
-              if (item) {
-                list.push({
-                  ...item,
-                  id: String(idx),
-                  date:
-                    item.date ||
-                    (item.createdAt ? new Date(item.createdAt).toISOString().split('T')[0] : ''),
-                  downloadURL: item.downloadURL || item.url || '',
-                  mediaType:
-                    item.mediaType ||
-                    (item.fileType?.startsWith('video')
-                      ? 'video'
-                      : item.fileType === 'application/pdf'
-                      ? 'pdf'
-                      : 'image'),
-                });
-              }
-            });
-          } else if (typeof val === 'object') {
-            Object.entries(val).forEach(([key, item]: [string, any]) => {
-              if (item && typeof item === 'object') {
-                list.push({
-                  ...item,
-                  id: key,
-                  date:
-                    item.date ||
-                    (item.createdAt ? new Date(item.createdAt).toISOString().split('T')[0] : ''),
-                  downloadURL: item.downloadURL || item.url || '',
-                  mediaType:
-                    item.mediaType ||
-                    (item.fileType?.startsWith('video')
-                      ? 'video'
-                      : item.fileType === 'application/pdf'
-                      ? 'pdf'
-                      : 'image'),
-                });
-              }
-            });
-          }
-        }
-        list.sort((a, b) => (b.createdAt || b.updatedAt || 0) - (a.createdAt || a.updatedAt || 0));
-        setMediaItems(list);
-        setIsLoadingMedia(false);
-      },
-      () => {
-        setIsLoadingMedia(false);
-      }
-    );
-    return () => unsub();
-  }, []);
-
   const handleQuickToggleStatus = async (record: OECRecord) => {
-    const current = record.status || 'Active';
+    const current = normalizeDispatchStatus(record.status);
     const next: DispatchStatus =
-      current === 'Active' ? 'Pending' : current === 'Pending' ? 'Inactive' : 'Active';
+      current === 'ACTIVE' ? 'Pending' : current === 'PENDING' ? 'Inactive' : 'Active';
     try {
       await update(ref(db, `oec_board/${record.id}`), {
         status: next,
@@ -261,14 +226,13 @@ export const AdminConsole: React.FC<{ onOpenBoard?: () => void }> = ({ onOpenBoa
   const speedDetails = getSpeedDetails(animationSpeed);
   const scrollDurationSec = getScrollDurationSeconds(scrollSpeedSlider);
 
-  const activeCount = records.filter((r) => (r.status || 'Active') === 'Active').length;
-  const pendingCount = records.filter((r) => r.status === 'Pending').length;
-  const inactiveCount = records.filter((r) => r.status === 'Inactive').length;
+  const activeCount = records.filter((r) => normalizeDispatchStatus(r.status) === 'ACTIVE').length;
+  const pendingCount = records.filter((r) => normalizeDispatchStatus(r.status) === 'PENDING').length;
+  const inactiveCount = records.filter((r) => normalizeDispatchStatus(r.status) === 'INACTIVE').length;
 
   const navItems: { id: AdminTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'led-board', label: 'LED Board', icon: Radio },
-    { id: 'gallery', label: 'Gallery', icon: Images },
   ];
 
   const activeTabLabel = navItems.find((item) => item.id === activeTab)?.label || 'Dashboard';
@@ -282,15 +246,13 @@ export const AdminConsole: React.FC<{ onOpenBoard?: () => void }> = ({ onOpenBoa
   const renderSidebarContent = () => (
     <div className="flex flex-col h-full justify-between p-4">
       <div className="space-y-6">
-        {/* Sidebar Brand */}
         <div className="px-2 pt-1 pb-4 border-b border-zinc-800/80">
           <div className="text-base font-bold tracking-tight text-white font-display">
             OEC Dispatch Console
           </div>
-          <div className="text-xs text-zinc-400 mt-0.5">ok-korean.online Control</div>
+          <div className="text-xs text-zinc-400 mt-0.5">LED Board Control Center</div>
         </div>
 
-        {/* Navigation Links */}
         <nav className="space-y-1" aria-label="Console Navigation">
           {navItems.map((item) => {
             const Icon = item.icon;
@@ -313,16 +275,12 @@ export const AdminConsole: React.FC<{ onOpenBoard?: () => void }> = ({ onOpenBoa
                 {item.id === 'led-board' && (
                   <span className="text-xs font-mono tabular-nums text-zinc-400">{records.length}</span>
                 )}
-                {item.id === 'gallery' && (
-                  <span className="text-xs font-mono tabular-nums text-zinc-400">{mediaItems.length}</span>
-                )}
               </button>
             );
           })}
         </nav>
       </div>
 
-      {/* Bottom RTDB Status & Board Launcher */}
       <div className="space-y-3 pt-4 border-t border-zinc-800/80">
         <div className="px-2 flex items-center gap-2 text-xs">
           {isConnected ? (
@@ -354,7 +312,6 @@ export const AdminConsole: React.FC<{ onOpenBoard?: () => void }> = ({ onOpenBoa
 
   return (
     <div className="min-h-screen bg-[#0c0e11] text-zinc-100 flex font-sans">
-      {/* Toast Notification */}
       {toastMessage && (
         <div
           role="status"
@@ -376,12 +333,10 @@ export const AdminConsole: React.FC<{ onOpenBoard?: () => void }> = ({ onOpenBoa
         </div>
       )}
 
-      {/* Desktop Sidebar */}
       <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 bg-[#13161b] border-r border-zinc-800/90 z-30">
         {renderSidebarContent()}
       </aside>
 
-      {/* Mobile Sidebar Drawer */}
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div
@@ -403,9 +358,7 @@ export const AdminConsole: React.FC<{ onOpenBoard?: () => void }> = ({ onOpenBoa
         </div>
       )}
 
-      {/* Main Content Area */}
       <div className="flex-1 lg:pl-64 flex flex-col min-w-0">
-        {/* Clean Single-Row Top Header */}
         <header className="sticky top-0 z-20 bg-[#0c0e11]/95 backdrop-blur-md border-b border-zinc-800/90 px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
@@ -439,16 +392,20 @@ export const AdminConsole: React.FC<{ onOpenBoard?: () => void }> = ({ onOpenBoa
           </div>
         </header>
 
-        {/* Main Viewport */}
         <main className="flex-1 px-4 sm:px-6 lg:px-8 py-6 max-w-7xl w-full mx-auto">
           {activeTab === 'dashboard' && (
             <div className="space-y-6">
-              {/* 4-Column KPI Strip */}
               <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
                 <div className="bg-[#13161b] border border-zinc-800/90 rounded-xl p-5">
-                  <div className="text-xs font-medium text-zinc-400">Active LED Signals</div>
+                  <div className="flex items-center gap-2 text-xs font-medium text-zinc-400">
+                    <span
+                      className="w-2 h-2 rounded-full"
+                      style={{ backgroundColor: signalColors.active, boxShadow: `0 0 8px ${signalColors.active}` }}
+                    />
+                    <span>Active LED Signals (Green)</span>
+                  </div>
                   <div className="mt-2 flex items-baseline justify-between">
-                    <span className="text-2xl font-bold font-mono tabular-nums text-emerald-400">
+                    <span className="text-2xl font-bold font-mono tabular-nums" style={{ color: signalColors.active }}>
                       {activeCount}
                     </span>
                     <span className="text-xs font-mono tabular-nums text-zinc-500">
@@ -458,52 +415,63 @@ export const AdminConsole: React.FC<{ onOpenBoard?: () => void }> = ({ onOpenBoa
                 </div>
 
                 <div className="bg-[#13161b] border border-zinc-800/90 rounded-xl p-5">
-                  <div className="text-xs font-medium text-zinc-400">Pending & Inactive</div>
+                  <div className="flex items-center gap-2 text-xs font-medium text-zinc-400">
+                    <span
+                      className="w-2 h-2 rounded-full"
+                      style={{ backgroundColor: signalColors.pending, boxShadow: `0 0 8px ${signalColors.pending}` }}
+                    />
+                    <span>Pending Signals (Amber)</span>
+                  </div>
                   <div className="mt-2 flex items-baseline justify-between">
-                    <span className="text-2xl font-bold font-mono tabular-nums text-amber-400">
+                    <span className="text-2xl font-bold font-mono tabular-nums" style={{ color: signalColors.pending }}>
                       {pendingCount}
                     </span>
-                    <span className="text-xs font-mono tabular-nums text-red-400">
-                      {inactiveCount} inactive
-                    </span>
+                    <span className="text-xs text-zinc-500">Hold / Verification</span>
                   </div>
                 </div>
 
                 <div className="bg-[#13161b] border border-zinc-800/90 rounded-xl p-5">
-                  <div className="text-xs font-medium text-zinc-400">Website Gallery Assets</div>
+                  <div className="flex items-center gap-2 text-xs font-medium text-zinc-400">
+                    <span
+                      className="w-2 h-2 rounded-full"
+                      style={{ backgroundColor: signalColors.inactive, boxShadow: `0 0 8px ${signalColors.inactive}` }}
+                    />
+                    <span>Inactive Signals (Red)</span>
+                  </div>
                   <div className="mt-2 flex items-baseline justify-between">
-                    <span className="text-2xl font-bold font-mono tabular-nums text-white">
-                      {mediaItems.length}
+                    <span className="text-2xl font-bold font-mono tabular-nums" style={{ color: signalColors.inactive }}>
+                      {inactiveCount}
                     </span>
-                    <span className="text-xs text-zinc-500">Results · Photos · Videos</span>
+                    <span className="text-xs text-zinc-500">Closed / Offline</span>
                   </div>
                 </div>
 
                 <div className="bg-[#13161b] border border-zinc-800/90 rounded-xl p-5">
-                  <div className="text-xs font-medium text-zinc-400">LED Theme & Flip Speed</div>
-                  <div className="mt-2 flex items-baseline justify-between">
+                  <div className="text-xs font-medium text-zinc-400">LED Behaviour & Theme</div>
+                  <div className="mt-2 flex items-baseline justify-between gap-2">
                     <span className="text-lg font-bold font-display truncate" style={{ color: activeTheme.primaryColor }}>
                       {activeTheme.name}
                     </span>
-                    <span className="text-xs font-mono tabular-nums text-zinc-400">
-                      {speedDetails.flipSpeed}
+                    <span className="text-xs font-mono tabular-nums text-zinc-400 shrink-0">
+                      {speedDetails.mode} ({speedDetails.flipSpeed})
                     </span>
+                  </div>
+                  <div className="text-[11px] font-mono text-zinc-500 mt-1 truncate">
+                    {boardAngle} · {animationEffect}
                   </div>
                 </div>
               </section>
 
-              {/* Operational Split */}
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-                {/* Left: Recent LED Board Records */}
                 <section className="lg:col-span-7 bg-[#13161b] border border-zinc-800/90 rounded-xl flex flex-col justify-between overflow-hidden">
                   <div>
                     <div className="p-5 border-b border-zinc-800/80 flex items-center justify-between gap-3">
                       <div>
                         <h2 className="text-base font-bold text-white font-display">
-                          South Korea & OEC Info Feed
+                          SOUTH KOREA & OEC INFO Feed
                         </h2>
                         <p className="text-xs text-zinc-400 mt-0.5">
-                          Real-time signals synced to ok-korean.online
+                          Green = Active · Amber = Pending · Red = Inactive
                         </p>
                       </div>
                       <button
@@ -549,38 +517,48 @@ export const AdminConsole: React.FC<{ onOpenBoard?: () => void }> = ({ onOpenBoa
                             </tr>
                           ) : (
                             records.slice(0, 6).map((r) => {
-                              const st = (r.status as DispatchStatus) || 'Active';
-                              const dotClass =
-                                st === 'Pending'
-                                  ? 'bg-amber-400'
-                                  : st === 'Inactive'
-                                  ? 'bg-red-500'
-                                  : 'bg-emerald-400';
-                              const textClass =
-                                st === 'Pending'
-                                  ? 'text-amber-400'
-                                  : st === 'Inactive'
-                                  ? 'text-red-400'
-                                  : 'text-emerald-400';
+                              const led = getStatusLedStyle(r.status, signalColors);
 
                               return (
                                 <tr key={r.id} className="hover:bg-zinc-800/30 transition-colors">
                                   <td className="py-3 px-5 whitespace-nowrap">
-                                    <span className={`inline-flex items-center gap-2 text-xs font-medium ${textClass}`}>
-                                      <span className={`w-2 h-2 rounded-full ${dotClass}`} />
-                                      <span>{st}</span>
+                                    <span
+                                      className="inline-flex items-center gap-2 text-xs font-semibold"
+                                      style={{ color: led.textColor }}
+                                    >
+                                      <span
+                                        className="w-2.5 h-2.5 rounded-full shrink-0"
+                                        style={{
+                                          backgroundColor: led.dotColor,
+                                          boxShadow: `0 0 8px ${led.glowColor}`,
+                                        }}
+                                      />
+                                      <span>{led.label}</span>
                                     </span>
                                   </td>
-                                  <td className="py-3 px-5 font-mono tabular-nums font-semibold text-white">
+                                  <td
+                                    className="py-3 px-5 font-mono tabular-nums font-semibold"
+                                    style={{ color: led.textColor }}
+                                  >
                                     {r.dataInfo}
                                   </td>
-                                  <td className="py-3 px-5 text-zinc-300">{r.boardInfo}</td>
-                                  <td className="py-3 px-5 font-mono tabular-nums text-zinc-400">{r.progress}</td>
+                                  <td className="py-3 px-5 text-zinc-200">{r.boardInfo}</td>
+                                  <td
+                                    className="py-3 px-5 font-mono tabular-nums"
+                                    style={{ color: led.textColor }}
+                                  >
+                                    {r.progress}
+                                  </td>
                                   <td className="py-3 px-5 text-right">
                                     <button
                                       type="button"
                                       onClick={() => handleQuickToggleStatus(r)}
-                                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-zinc-300 hover:text-white bg-zinc-800/70 hover:bg-zinc-800 border border-zinc-700/80 rounded-md transition-colors cursor-pointer"
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-md border transition-colors cursor-pointer hover:brightness-110"
+                                      style={{
+                                        backgroundColor: led.badgeBg,
+                                        borderColor: led.borderColor,
+                                        color: led.badgeColor,
+                                      }}
                                     >
                                       <RefreshCw className="w-3 h-3" />
                                       <span>Toggle</span>
@@ -596,7 +574,6 @@ export const AdminConsole: React.FC<{ onOpenBoard?: () => void }> = ({ onOpenBoa
                   </div>
                 </section>
 
-                {/* Right: Live Ticker Summary & Recent Gallery */}
                 <div className="lg:col-span-5 flex flex-col gap-6">
                   <section className="bg-[#13161b] border border-zinc-800/90 rounded-xl p-5 space-y-3">
                     <div className="flex items-center justify-between">
@@ -628,59 +605,55 @@ export const AdminConsole: React.FC<{ onOpenBoard?: () => void }> = ({ onOpenBoa
                   </section>
 
                   <section className="bg-[#13161b] border border-zinc-800/90 rounded-xl p-5 flex-1 flex flex-col justify-between space-y-4">
-                    <div className="space-y-3">
+                    <div className="space-y-4">
                       <div className="flex items-center justify-between">
                         <h2 className="text-sm font-bold text-white font-display">
-                          Recent Center Gallery Uploads
+                          LED Signal Legend & Sync
                         </h2>
                         <button
                           type="button"
-                          onClick={() => handleNavClick('gallery')}
+                          onClick={() => handleNavClick('led-board')}
                           className="inline-flex items-center gap-1 text-xs font-medium text-emerald-400 hover:text-emerald-300 cursor-pointer"
                         >
-                          <span>Open Gallery</span>
+                          <span>Configure LEDs</span>
                           <ArrowRight className="w-3.5 h-3.5" />
                         </button>
                       </div>
 
-                      {isLoadingMedia && mediaItems.length === 0 ? (
-                        <div className="space-y-2 animate-pulse">
-                          <div className="h-11 bg-zinc-800/60 rounded-lg" />
-                          <div className="h-11 bg-zinc-800/60 rounded-lg" />
+                      <div className="space-y-2.5">
+                        <div className="flex items-center justify-between p-3 rounded-lg bg-[#0c0e11] border border-zinc-800/90">
+                          <span className="inline-flex items-center gap-2.5 text-xs font-semibold" style={{ color: signalColors.active }}>
+                            <span
+                              className="w-2.5 h-2.5 rounded-full"
+                              style={{ backgroundColor: signalColors.active, boxShadow: `0 0 8px ${signalColors.active}` }}
+                            />
+                            <span>ACTIVE</span>
+                          </span>
+                          <span className="text-xs text-zinc-400">Green LED · Live Clearance</span>
                         </div>
-                      ) : mediaItems.length === 0 ? (
-                        <div className="py-8 text-center text-xs text-zinc-500 border border-dashed border-zinc-800 rounded-lg">
-                          No media uploaded yet. Go to Gallery to upload images, videos, or PDFs.
+
+                        <div className="flex items-center justify-between p-3 rounded-lg bg-[#0c0e11] border border-zinc-800/90">
+                          <span className="inline-flex items-center gap-2.5 text-xs font-semibold" style={{ color: signalColors.pending }}>
+                            <span
+                              className="w-2.5 h-2.5 rounded-full"
+                              style={{ backgroundColor: signalColors.pending, boxShadow: `0 0 8px ${signalColors.pending}` }}
+                            />
+                            <span>PENDING</span>
+                          </span>
+                          <span className="text-xs text-zinc-400">Amber/Yellow LED · In Queue</span>
                         </div>
-                      ) : (
-                        <div className="divide-y divide-zinc-800/60">
-                          {mediaItems.slice(0, 4).map((item) => {
-                            const Icon =
-                              item.mediaType === 'pdf'
-                                ? FileText
-                                : item.mediaType === 'video'
-                                ? Video
-                                : ImageIcon;
-                            return (
-                              <div key={item.id} className="py-2.5 flex items-center justify-between gap-3">
-                                <div className="flex items-center gap-3 min-w-0">
-                                  <div className="w-8 h-8 rounded-lg bg-[#0c0e11] border border-zinc-800 flex items-center justify-center text-emerald-400 shrink-0">
-                                    <Icon className="w-4 h-4" />
-                                  </div>
-                                  <div className="min-w-0">
-                                    <div className="text-xs font-semibold text-white truncate">
-                                      {item.title}
-                                    </div>
-                                    <div className="text-[11px] text-zinc-400 font-mono">
-                                      {item.category} · {item.date || '—'}
-                                    </div>
-                                  </div>
-                                </div>
-                              </div>
-                            );
-                          })}
+
+                        <div className="flex items-center justify-between p-3 rounded-lg bg-[#0c0e11] border border-zinc-800/90">
+                          <span className="inline-flex items-center gap-2.5 text-xs font-semibold" style={{ color: signalColors.inactive }}>
+                            <span
+                              className="w-2.5 h-2.5 rounded-full"
+                              style={{ backgroundColor: signalColors.inactive, boxShadow: `0 0 8px ${signalColors.inactive}` }}
+                            />
+                            <span>INACTIVE</span>
+                          </span>
+                          <span className="text-xs text-zinc-400">Red LED · Halted / Closed</span>
                         </div>
-                      )}
+                      </div>
                     </div>
                   </section>
                 </div>
@@ -697,6 +670,12 @@ export const AdminConsole: React.FC<{ onOpenBoard?: () => void }> = ({ onOpenBoa
               setSelectedThemeId={setSelectedThemeId}
               animationSpeed={animationSpeed}
               setAnimationSpeed={setAnimationSpeed}
+              boardAngle={boardAngle}
+              setBoardAngle={setBoardAngle}
+              animationEffect={animationEffect}
+              setAnimationEffect={setAnimationEffect}
+              signalColors={signalColors}
+              setSignalColors={setSignalColors}
               scrollingText={scrollingText}
               setScrollingText={setScrollingText}
               animationType={animationType}
@@ -707,14 +686,6 @@ export const AdminConsole: React.FC<{ onOpenBoard?: () => void }> = ({ onOpenBoa
               setScrollSpeedSlider={setScrollSpeedSlider}
               lastScrollingSavedAt={lastScrollingSavedAt}
               onScrollingSaved={setLastScrollingSavedAt}
-              showToast={showToast}
-            />
-          )}
-
-          {activeTab === 'gallery' && (
-            <GalleryModule
-              mediaItems={mediaItems}
-              isLoadingMedia={isLoadingMedia}
               showToast={showToast}
             />
           )}

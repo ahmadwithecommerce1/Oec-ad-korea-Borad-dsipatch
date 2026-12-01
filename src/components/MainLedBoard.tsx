@@ -10,7 +10,10 @@ import {
   ChevronRight 
 } from 'lucide-react';
 
-// Exact Firebase Configuration
+import {
+  DEFAULT_SIGNAL_COLORS,
+  getStatusLedStyle,
+} from '../constants/themes';
 export const firebaseConfig = {
   apiKey: "AIzaSyDOflQBHU_zmXZmgayqiGM4zokzJaTsqOo",
   authDomain: "ok-web-dashboared.firebaseapp.com",
@@ -238,9 +241,13 @@ export const MainLedBoard: React.FC<MainLedBoardProps> = ({
   const [badgeBg, setBadgeBg] = useState('rgba(16, 185, 129, 0.15)');
   const [textColor, setTextColor] = useState('#34d399');
 
-  // Animation speed settings (flip cycle & blink rate)
+  // Animation speed & advanced behaviour settings
   const [flipIntervalSeconds, setFlipIntervalSeconds] = useState(7);
   const [blinkDuration, setBlinkDuration] = useState('0.8s');
+  const [animationSpeedVal, setAnimationSpeedVal] = useState(3);
+  const [boardAngle, setBoardAngle] = useState('Straight');
+  const [animationEffect, setAnimationEffect] = useState('Flip');
+  const [signalColors, setSignalColors] = useState(DEFAULT_SIGNAL_COLORS);
 
   // Website Scrolling Text settings from /scrolling_text_settings
   const [scrollingText, setScrollingText] = useState('ATTENTION DEPARTING OVERSEAS PERSONNEL: ENSURE VALID OEC STAMP BEFORE REACHING IMMIGRATION • GATE CLOSES 20 MIN PRIOR');
@@ -250,7 +257,7 @@ export const MainLedBoard: React.FC<MainLedBoardProps> = ({
   // Pagination & UI states
   const [currentPage, setCurrentPage] = useState(0);
   const [isFullScreen, setIsFullScreen] = useState(false);
-  const [filterMode, setFilterMode] = useState<'ACTIVE_ONLY' | 'ALL'>('ACTIVE_ONLY');
+  const [filterMode, setFilterMode] = useState<'ACTIVE_ONLY' | 'ALL'>('ALL');
   const [isFlipping, setIsFlipping] = useState(false);
 
   // KST Clock helper
@@ -316,6 +323,24 @@ export const MainLedBoard: React.FC<MainLedBoardProps> = ({
 
           setFlipIntervalSeconds(flipSec);
           setBlinkDuration(val.blinkDuration || val.blinkAnimationDuration || `${blinkSec}s`);
+          if (typeof val.animationSpeed === 'number') {
+            setAnimationSpeedVal(val.animationSpeed);
+          } else if (val.animationSpeedMode === 'Fast') {
+            setAnimationSpeedVal(5);
+          } else if (val.animationSpeedMode === 'Slow') {
+            setAnimationSpeedVal(1);
+          } else {
+            setAnimationSpeedVal(3);
+          }
+          if (val.boardAngle) setBoardAngle(val.boardAngle);
+          if (val.animationEffect) setAnimationEffect(val.animationEffect);
+          if (val.signalColors && typeof val.signalColors === 'object') {
+            setSignalColors({
+              active: val.signalColors.active || '#10b981',
+              pending: val.signalColors.pending || '#f59e0b',
+              inactive: val.signalColors.inactive || '#ef4444',
+            });
+          }
         }
       },
       (error) => {
@@ -433,6 +458,39 @@ export const MainLedBoard: React.FC<MainLedBoardProps> = ({
     }
   };
 
+  const getBoardAngleStyle = (): React.CSSProperties => {
+    switch (boardAngle) {
+      case 'Tilted Left':
+        return { transform: 'perspective(1400px) rotateY(-8deg) rotateX(1deg)', transformOrigin: 'center center' };
+      case 'Tilted Right':
+        return { transform: 'perspective(1400px) rotateY(8deg) rotateX(1deg)', transformOrigin: 'center center' };
+      case 'Curved perspective':
+        return { transform: 'perspective(1100px) rotateX(6deg) scale(0.98)', transformOrigin: 'center top', borderRadius: '1.75rem' };
+      case 'Straight':
+      default:
+        return {};
+    }
+  };
+
+  const getBoardRowEffectStyle = (): React.CSSProperties => {
+    const effectSec = animationSpeedVal >= 4 ? '1.4s' : animationSpeedVal <= 2 ? '3.8s' : '2.4s';
+    switch (animationEffect) {
+      case 'Fade In/Out':
+        return { animation: `board-fade ${effectSec} ease-in-out infinite` };
+      case 'Slide Left':
+        return { animation: `board-slide-left ${effectSec} ease-in-out infinite` };
+      case 'Slide Right':
+        return { animation: `board-slide-right ${effectSec} ease-in-out infinite` };
+      case 'Flip':
+        return { animation: `board-flip ${effectSec} ease-in-out infinite` };
+      case 'Blink':
+        return { animation: `board-blink ${blinkDuration} ease-in-out infinite` };
+      case 'None':
+      default:
+        return {};
+    }
+  };
+
   // KST Clock interval
   useEffect(() => {
     const timer = setInterval(() => setKstTime(getKSTTimeString()), 1000);
@@ -440,7 +498,7 @@ export const MainLedBoard: React.FC<MainLedBoardProps> = ({
   }, []);
 
   // Auto-flip page cycle based on flipIntervalSeconds
-  const activeRecords = records.filter((r) => (r.status || 'Active').toLowerCase() === 'active');
+  const activeRecords = records.filter((r) => String(r.status || 'Active').trim().toUpperCase() === 'ACTIVE');
   const displayRecords = filterMode === 'ACTIVE_ONLY' ? activeRecords : records;
   const pageSize = 6;
   const totalPages = Math.max(1, Math.ceil(displayRecords.length / pageSize));
@@ -590,12 +648,13 @@ export const MainLedBoard: React.FC<MainLedBoardProps> = ({
           }}
         />
 
-        {/* Outer LED Board Bezel with Dynamic Theme Border */}
+        {/* Outer LED Board Bezel with Dynamic Theme Border & Board Angle */}
         <div 
           className="relative bg-[#07080a] rounded-2xl border-2 sm:border-4 p-5 sm:p-8 flex flex-col justify-between shadow-2xl transition-all duration-500 overflow-hidden"
           style={{
             borderColor: primaryColor,
             boxShadow: `0 0 50px ${glowColor}, inset 0 0 30px rgba(0,0,0,0.9)`,
+            ...getBoardAngleStyle(),
           }}
         >
           {/* Scanline glow */}
@@ -610,7 +669,7 @@ export const MainLedBoard: React.FC<MainLedBoardProps> = ({
           <div>
             {/* Top Board Header */}
             <div 
-              className="border-b-2 pb-5 mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors duration-500"
+              className="border-b-2 pb-5 mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors duration-500"
               style={{ borderColor }}
             >
               <div>
@@ -623,7 +682,7 @@ export const MainLedBoard: React.FC<MainLedBoardProps> = ({
                 >
                   SOUTH KOREA & OEC INFO
                 </div>
-                <div className="text-zinc-400 font-mono text-xs sm:text-sm tracking-wider mt-1 flex items-center gap-2">
+                <div className="text-zinc-400 font-mono text-xs sm:text-sm tracking-wider mt-1 flex items-center gap-2 flex-wrap">
                   <span>DISPATCH BOARD</span>
                   <span className="text-zinc-600">•</span>
                   <span style={{ color: textColor }} className="transition-colors duration-300">
@@ -636,14 +695,18 @@ export const MainLedBoard: React.FC<MainLedBoardProps> = ({
               <div className="flex items-center gap-3 sm:gap-4 flex-wrap">
                 <div className="flex items-center gap-2 bg-[#0e1014] px-3 py-1.5 rounded-lg border border-emerald-500/30">
                   <span 
-                    className="w-2.5 h-2.5 rounded-full bg-emerald-400"
+                    className="w-2.5 h-2.5 rounded-full"
                     style={{
-                      boxShadow: '0 0 8px #34d399',
+                      backgroundColor: signalColors.active,
+                      boxShadow: `0 0 8px ${signalColors.active}`,
                       animation: `pulse ${blinkDuration} infinite`,
                       animationDuration: blinkDuration,
                     }}
                   />
-                  <span className="text-emerald-400 font-mono font-black text-xs sm:text-sm tracking-widest uppercase">
+                  <span
+                    className="font-mono font-black text-xs sm:text-sm tracking-widest uppercase"
+                    style={{ color: signalColors.active }}
+                  >
                     ONLINE
                   </span>
                 </div>
@@ -666,6 +729,34 @@ export const MainLedBoard: React.FC<MainLedBoardProps> = ({
               </div>
             </div>
 
+            {/* UI LED Status Legend */}
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 px-3 py-2 rounded-lg bg-[#0b0d11] border border-zinc-800/80 text-[11px] font-mono">
+              <span className="text-zinc-400 uppercase tracking-wider font-semibold">LED Signal Legend:</span>
+              <div className="flex flex-wrap items-center gap-4">
+                <span className="inline-flex items-center gap-1.5 font-bold" style={{ color: signalColors.active }}>
+                  <span
+                    className="w-2 h-2 rounded-full"
+                    style={{ backgroundColor: signalColors.active, boxShadow: `0 0 8px ${signalColors.active}` }}
+                  />
+                  <span>ACTIVE (GREEN)</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5 font-bold" style={{ color: signalColors.pending }}>
+                  <span
+                    className="w-2 h-2 rounded-full"
+                    style={{ backgroundColor: signalColors.pending, boxShadow: `0 0 8px ${signalColors.pending}` }}
+                  />
+                  <span>PENDING (AMBER)</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5 font-bold" style={{ color: signalColors.inactive }}>
+                  <span
+                    className="w-2 h-2 rounded-full"
+                    style={{ backgroundColor: signalColors.inactive, boxShadow: `0 0 8px ${signalColors.inactive}` }}
+                  />
+                  <span>INACTIVE (RED)</span>
+                </span>
+              </div>
+            </div>
+
             {/* LED Display Column Headers */}
             <div 
               className="grid grid-cols-12 gap-3 pb-3 border-b text-xs sm:text-sm font-mono-led font-black tracking-widest uppercase transition-colors duration-300"
@@ -683,11 +774,12 @@ export const MainLedBoard: React.FC<MainLedBoardProps> = ({
               <div className="col-span-2 text-right">Status</div>
             </div>
 
-            {/* Flight Rows with Animated Flip Transition */}
+            {/* Flight Rows with Animated Flip Transition & Behaviour Effect */}
             <div 
               className={`divide-y divide-zinc-900/90 pt-1 transition-all duration-300 ${
                 isFlipping ? 'opacity-30 scale-y-95 translate-y-1' : 'opacity-100 scale-y-100 translate-y-0'
               }`}
+              style={getBoardRowEffectStyle()}
             >
               {displayRecords.length === 0 ? (
                 <div className="py-20 text-center">
@@ -709,10 +801,7 @@ export const MainLedBoard: React.FC<MainLedBoardProps> = ({
                   const dataVal = r.dataInfo || r.oecNumber || r.oec || r.flight || 'N/A';
                   const boardVal = r.boardInfo || r.countryInfo || r.country || r.origin || '—';
                   const progress = r.progress || r.time || r.departure || '—';
-                  const st = r.status || 'Active';
-
-                  const isPending = st === 'Pending';
-                  const isInactive = st === 'Inactive';
+                  const led = getStatusLedStyle(r.status, signalColors);
 
                   return (
                     <div
@@ -726,18 +815,17 @@ export const MainLedBoard: React.FC<MainLedBoardProps> = ({
                       <div 
                         className="col-span-3 font-bold text-sm sm:text-lg tracking-widest flex items-center gap-2 truncate transition-colors duration-300"
                         style={{
-                          color: primaryColor,
-                          textShadow: `0 0 8px ${glowColor}`,
+                          color: led.textColor,
+                          textShadow: `0 0 8px ${led.glowColor}`,
                         }}
                       >
-                        {/* Dynamic blinking LED dot */}
                         <span 
-                          className="w-2 h-2 rounded-full shrink-0"
+                          className="w-2.5 h-2.5 rounded-full shrink-0"
                           style={{
-                            backgroundColor: primaryColor,
-                            boxShadow: `0 0 6px ${primaryColor}`,
-                            animation: st === 'Active' ? `pulse ${blinkDuration} infinite` : 'none',
-                            animationDuration: blinkDuration,
+                            backgroundColor: led.dotColor,
+                            boxShadow: `0 0 8px ${led.glowColor}`,
+                            animation: led.isActive || led.isPending ? `pulse ${blinkDuration} infinite` : 'none',
+                            animationDuration: led.isPending ? '1.6s' : blinkDuration,
                           }}
                         />
                         <span className="truncate">{dataVal}</span>
@@ -752,7 +840,8 @@ export const MainLedBoard: React.FC<MainLedBoardProps> = ({
                       <div 
                         className="col-span-3 font-semibold tracking-wider truncate sm:text-base text-xs transition-colors duration-300"
                         style={{
-                          color: textColor,
+                          color: led.textColor,
+                          textShadow: `0 0 6px ${led.glowColor}`,
                         }}
                       >
                         {progress}
@@ -760,30 +849,20 @@ export const MainLedBoard: React.FC<MainLedBoardProps> = ({
 
                       {/* Status */}
                       <div className="col-span-2 text-right font-bold">
-                        {isPending ? (
-                          <span className="text-amber-400 px-2 py-1 rounded bg-amber-950/60 border border-amber-500/50 text-xs sm:text-sm drop-shadow-[0_0_8px_rgba(245,158,11,0.7)]">
-                            PENDING
-                          </span>
-                        ) : isInactive ? (
-                          <span className="text-zinc-500 px-2 py-1 rounded bg-zinc-900 border border-zinc-700 text-xs sm:text-sm">
-                            INACTIVE
-                          </span>
-                        ) : (
-                          <span 
-                            className="px-2.5 py-1 rounded text-xs sm:text-sm tracking-wider font-extrabold uppercase border transition-all inline-block"
-                            style={{
-                              backgroundColor: badgeBg,
-                              borderColor,
-                              color: primaryColor,
-                              textShadow: `0 0 8px ${glowColor}`,
-                              boxShadow: `0 0 12px ${badgeBg}`,
-                              animation: `pulse ${blinkDuration} infinite`,
-                              animationDuration: blinkDuration,
-                            }}
-                          >
-                            ACTIVE
-                          </span>
-                        )}
+                        <span
+                          className="px-2.5 py-1 rounded text-xs sm:text-sm tracking-wider font-extrabold uppercase border transition-all inline-block"
+                          style={{
+                            backgroundColor: led.badgeBg,
+                            borderColor: led.borderColor,
+                            color: led.badgeColor,
+                            textShadow: `0 0 8px ${led.glowColor}`,
+                            boxShadow: `0 0 12px ${led.badgeBg}`,
+                            animation: led.isActive ? `pulse ${blinkDuration} infinite` : 'none',
+                            animationDuration: blinkDuration,
+                          }}
+                        >
+                          {led.label}
+                        </span>
                       </div>
                     </div>
                   );

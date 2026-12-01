@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { X, Maximize2, Minimize2, Radio, Activity, Volume2, Clock } from 'lucide-react';
+import { X, Maximize2, Minimize2 } from 'lucide-react';
 import { OECRecord } from '../types';
+import { getStatusLedStyle, normalizeDispatchStatus } from '../constants/themes';
 
 interface LedBoardPreviewProps {
   records: OECRecord[];
@@ -9,7 +10,7 @@ interface LedBoardPreviewProps {
 
 export const LedBoardPreview: React.FC<LedBoardPreviewProps> = ({ records, onClose }) => {
   const [currentTime, setCurrentTime] = useState(new Date().toLocaleTimeString());
-  const [filterMode, setFilterMode] = useState<'ACTIVE_ONLY' | 'ALL'>('ACTIVE_ONLY');
+  const [filterMode, setFilterMode] = useState<'ACTIVE_ONLY' | 'ALL'>('ALL');
   const [isFullScreen, setIsFullScreen] = useState(false);
 
   useEffect(() => {
@@ -20,7 +21,7 @@ export const LedBoardPreview: React.FC<LedBoardPreviewProps> = ({ records, onClo
   }, []);
 
   const displayRecords = filterMode === 'ACTIVE_ONLY'
-    ? records.filter((r) => (r.status || 'Active').toLowerCase() === 'active')
+    ? records.filter((r) => normalizeDispatchStatus(r.status) === 'ACTIVE')
     : records;
 
   return (
@@ -54,7 +55,7 @@ export const LedBoardPreview: React.FC<LedBoardPreviewProps> = ({ records, onClo
                     : 'text-zinc-400 hover:text-white'
                 }`}
               >
-                Active Only ({records.filter(r => (r.status || 'Active').toLowerCase() === 'active').length})
+                Active Only ({records.filter((r) => normalizeDispatchStatus(r.status) === 'ACTIVE').length})
               </button>
               <button
                 type="button"
@@ -101,10 +102,10 @@ export const LedBoardPreview: React.FC<LedBoardPreviewProps> = ({ records, onClo
 
           <div>
             {/* LED Board Header */}
-            <div className="border-b-2 border-emerald-500/50 pb-4 mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="border-b-2 border-emerald-500/50 pb-4 mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
                 <div className="text-emerald-400 font-mono-led font-black tracking-widest text-2xl sm:text-3xl uppercase drop-shadow-[0_0_12px_rgba(16,185,129,0.8)]">
-                  OVERSEAS DISPATCH BOARD
+                  SOUTH KOREA & OEC INFO
                 </div>
                 <div className="text-zinc-400 font-mono text-xs sm:text-sm tracking-wider mt-1">
                   OFFICIAL EMPLOYMENT CERTIFICATE (OEC) • DEPARTURE STATUS
@@ -121,12 +122,31 @@ export const LedBoardPreview: React.FC<LedBoardPreviewProps> = ({ records, onClo
               </div>
             </div>
 
+            {/* UI LED Legend */}
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 px-3 py-2 rounded-lg bg-[#0b0d11] border border-zinc-800/80 text-[11px] font-mono">
+              <span className="text-zinc-400 uppercase tracking-wider font-semibold">LED Signal Legend:</span>
+              <div className="flex flex-wrap items-center gap-4">
+                <span className="inline-flex items-center gap-1.5 text-emerald-400 font-bold">
+                  <span className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#10b981]" />
+                  <span>ACTIVE (GREEN)</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5 text-amber-400 font-bold">
+                  <span className="w-2 h-2 rounded-full bg-amber-400 shadow-[0_0_8px_#f59e0b]" />
+                  <span>PENDING (AMBER)</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5 text-red-400 font-bold">
+                  <span className="w-2 h-2 rounded-full bg-red-500 shadow-[0_0_8px_#ef4444]" />
+                  <span>INACTIVE (RED)</span>
+                </span>
+              </div>
+            </div>
+
             {/* LED Display Column Headers */}
             <div className="grid grid-cols-12 gap-3 pb-3 border-b border-zinc-800 text-xs sm:text-sm font-mono-led font-bold tracking-widest text-emerald-500/90 uppercase">
-              <div className="col-span-3">OEC / FLIGHT</div>
-              <div className="col-span-4">DESTINATION / ORIGIN</div>
-              <div className="col-span-3">PROGRESS / TIME</div>
-              <div className="col-span-2 text-right">STATUS</div>
+              <div className="col-span-3">Data Info</div>
+              <div className="col-span-4">Board Info</div>
+              <div className="col-span-3">Progress</div>
+              <div className="col-span-2 text-right">Status</div>
             </div>
 
             {/* LED Flight Rows */}
@@ -134,58 +154,58 @@ export const LedBoardPreview: React.FC<LedBoardPreviewProps> = ({ records, onClo
               {displayRecords.length === 0 ? (
                 <div className="py-16 text-center">
                   <p className="text-amber-400 font-mono-led text-base tracking-widest drop-shadow-[0_0_8px_rgba(245,158,11,0.5)]">
-                    [ NO ACTIVE FLIGHTS SCHEDULED ON LED BOARD ]
+                    [ NO FLIGHTS SCHEDULED ON LED BOARD ]
                   </p>
                   <p className="text-zinc-500 font-mono text-xs mt-2">
-                    Submit records with 'Active' status to display them here in real-time.
+                    Submit records from the Admin Console to display them here in real-time.
                   </p>
                 </div>
               ) : (
                 displayRecords.map((r, i) => {
-                  const oec = r.oecNumber || (r as any).oec || (r as any).flight || 'N/A';
-                  const country = r.countryInfo || (r as any).country || (r as any).origin || '—';
+                  const dataVal = r.dataInfo || r.oecNumber || (r as any).oec || (r as any).flight || 'N/A';
+                  const boardVal = r.boardInfo || r.countryInfo || (r as any).country || (r as any).origin || '—';
                   const progress = r.progress || (r as any).time || (r as any).departure || '—';
-                  const st = r.status || 'Active';
-
-                  const isPending = st === 'Pending';
-                  const isInactive = st === 'Inactive';
+                  const led = getStatusLedStyle(r.status);
 
                   return (
                     <div
                       key={r.id || i}
-                      className="grid grid-cols-12 gap-3 py-3.5 items-center font-mono-led tracking-wider text-sm sm:text-base hover:bg-emerald-950/20 transition-colors"
+                      className="grid grid-cols-12 gap-3 py-3.5 items-center font-mono-led tracking-wider text-sm sm:text-base hover:bg-zinc-900/40 transition-colors"
                     >
-                      {/* OEC Column */}
-                      <div className="col-span-3 font-bold text-emerald-300 drop-shadow-[0_0_6px_rgba(16,185,129,0.6)] flex items-center gap-2">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                        <span>{oec}</span>
+                      <div
+                        className="col-span-3 font-bold flex items-center gap-2 truncate"
+                        style={{ color: led.textColor, textShadow: `0 0 8px ${led.glowColor}` }}
+                      >
+                        <span
+                          className="w-2 h-2 rounded-full shrink-0"
+                          style={{ backgroundColor: led.dotColor, boxShadow: `0 0 8px ${led.glowColor}` }}
+                        />
+                        <span className="truncate">{dataVal}</span>
                       </div>
 
-                      {/* Country Info */}
                       <div className="col-span-4 font-semibold text-zinc-100 uppercase tracking-wide truncate">
-                        {country}
+                        {boardVal}
                       </div>
 
-                      {/* Progress / Departure */}
-                      <div className="col-span-3 text-amber-300 font-medium drop-shadow-[0_0_6px_rgba(245,158,11,0.5)] truncate">
+                      <div
+                        className="col-span-3 font-medium truncate"
+                        style={{ color: led.textColor, textShadow: `0 0 6px ${led.glowColor}` }}
+                      >
                         {progress}
                       </div>
 
-                      {/* Status */}
                       <div className="col-span-2 text-right font-bold">
-                        {isPending ? (
-                          <span className="text-amber-400 px-2 py-0.5 rounded bg-amber-950/60 border border-amber-500/50 text-xs sm:text-sm drop-shadow-[0_0_8px_rgba(245,158,11,0.8)]">
-                            PENDING
-                          </span>
-                        ) : isInactive ? (
-                          <span className="text-zinc-500 px-2 py-0.5 rounded bg-zinc-900 border border-zinc-700 text-xs sm:text-sm">
-                            INACTIVE
-                          </span>
-                        ) : (
-                          <span className="text-emerald-400 px-2 py-0.5 rounded bg-emerald-950/60 border border-emerald-500/60 text-xs sm:text-sm drop-shadow-[0_0_10px_rgba(16,185,129,0.9)] animate-pulse-subtle">
-                            ACTIVE
-                          </span>
-                        )}
+                        <span
+                          className="px-2 py-0.5 rounded border text-xs sm:text-sm uppercase"
+                          style={{
+                            color: led.badgeColor,
+                            backgroundColor: led.badgeBg,
+                            borderColor: led.borderColor,
+                            boxShadow: `0 0 10px ${led.badgeBg}`,
+                          }}
+                        >
+                          {led.label}
+                        </span>
                       </div>
                     </div>
                   );

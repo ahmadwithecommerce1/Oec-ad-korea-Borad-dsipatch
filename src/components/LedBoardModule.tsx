@@ -15,18 +15,36 @@ import {
   Clock,
   Activity,
   X,
-  Palette,
+  Sliders,
+  RotateCcw,
 } from 'lucide-react';
 import { db } from '../firebase';
-import { DispatchStatus, OECRecord, LEDTheme } from '../types';
+import {
+  DispatchStatus,
+  OECRecord,
+  LEDTheme,
+  BoardAngle,
+  BoardAnimationEffect,
+  LedSpeedMode,
+  SignalColors,
+} from '../types';
 import {
   LED_THEMES_CONFIG,
+  BOARD_ANGLES,
+  BOARD_ANIMATION_EFFECTS,
+  DEFAULT_SIGNAL_COLORS,
   TEXT_ANIMATION_STYLES,
   getTheme,
   getSpeedDetails,
+  getSpeedModeFromValue,
+  getValueFromSpeedMode,
+  getBoardAngleTransformStyle,
+  getBoardAnimationStyle,
   getScrollDurationSeconds,
   getScrollSpeedLabel,
   getTickerAnimationStyle,
+  normalizeDispatchStatus,
+  getStatusLedStyle,
 } from '../constants/themes';
 
 interface LedBoardModuleProps {
@@ -37,6 +55,12 @@ interface LedBoardModuleProps {
   setSelectedThemeId: (id: string) => void;
   animationSpeed: number;
   setAnimationSpeed: (speed: number) => void;
+  boardAngle: BoardAngle;
+  setBoardAngle: (angle: BoardAngle) => void;
+  animationEffect: BoardAnimationEffect;
+  setAnimationEffect: (effect: BoardAnimationEffect) => void;
+  signalColors: SignalColors;
+  setSignalColors: (colors: SignalColors) => void;
   scrollingText: string;
   setScrollingText: (val: string) => void;
   animationType: string;
@@ -58,6 +82,12 @@ export const LedBoardModule: React.FC<LedBoardModuleProps> = ({
   setSelectedThemeId,
   animationSpeed,
   setAnimationSpeed,
+  boardAngle,
+  setBoardAngle,
+  animationEffect,
+  setAnimationEffect,
+  signalColors,
+  setSignalColors,
   scrollingText,
   setScrollingText,
   animationType,
@@ -85,25 +115,42 @@ export const LedBoardModule: React.FC<LedBoardModuleProps> = ({
   const [recordToDelete, setRecordToDelete] = useState<OECRecord | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  // Ticker Save & Theme Save State
+  // Save states
   const [isSavingScrollingText, setIsSavingScrollingText] = useState(false);
-  const [isSavingThemeSettings, setIsSavingThemeSettings] = useState(false);
+  const [isSavingSettings, setIsSavingSettings] = useState(false);
 
   const scrollDurationSec = getScrollDurationSeconds(scrollSpeedSlider);
   const speedDetails = getSpeedDetails(animationSpeed);
+  const currentSpeedMode: LedSpeedMode = getSpeedModeFromValue(animationSpeed);
 
-  const saveThemeSettingsToFirebase = async (targetThemeId: string, targetSpeed: number) => {
-    setIsSavingThemeSettings(true);
+  const saveBoardSettingsToFirebase = async (overrides?: {
+    themeId?: string;
+    speedVal?: number;
+    angle?: BoardAngle;
+    effect?: BoardAnimationEffect;
+    signals?: SignalColors;
+    notify?: boolean;
+  }) => {
+    setIsSavingSettings(true);
+    const targetThemeId = overrides?.themeId ?? selectedThemeId;
+    const targetSpeed = overrides?.speedVal ?? animationSpeed;
+    const targetAngle = overrides?.angle ?? boardAngle;
+    const targetEffect = overrides?.effect ?? animationEffect;
+    const targetSignals = overrides?.signals ?? signalColors;
+
     const themeObj = getTheme(targetThemeId);
     const details = getSpeedDetails(targetSpeed);
 
     try {
-      await set(ref(db, 'oec_board_settings'), {
+      await update(ref(db, 'oec_board_settings'), {
         theme: themeObj.key,
         themeId: themeObj.id,
         themeName: themeObj.name,
-        speed: details.flipSpeed,
+        boardAngle: targetAngle,
+        animationEffect: targetEffect,
+        animationSpeedMode: details.mode,
         animationSpeed: targetSpeed,
+        speed: details.flipSpeed,
         flipIntervalSeconds: details.flipSeconds,
         blinkRateSeconds: details.blinkSeconds,
         blinkDuration: details.blinkDuration,
@@ -114,13 +161,21 @@ export const LedBoardModule: React.FC<LedBoardModuleProps> = ({
         borderColor: themeObj.borderColor,
         badgeBg: themeObj.badgeBg,
         textColor: themeObj.textColor,
+        signalColors: targetSignals,
+        tickerText: scrollingText.trim(),
+        tickerAnimationType: animationType,
+        tickerSpeed: scrollSpeed,
         updatedAt: Date.now(),
       });
-      showToast(`Theme saved to /oec_board_settings: ${themeObj.name} (${details.flipSpeed} flip)`);
+      if (overrides?.notify !== false) {
+        showToast(
+          `Synced /oec_board_settings: ${themeObj.name} · ${targetAngle} · ${targetEffect} · ${details.mode}`
+        );
+      }
     } catch (err: any) {
-      showToast('Failed to save theme settings: ' + err.message, 'error');
+      showToast('Failed to save LED settings: ' + err.message, 'error');
     } finally {
-      setIsSavingThemeSettings(false);
+      setIsSavingSettings(false);
     }
   };
 
@@ -183,9 +238,9 @@ export const LedBoardModule: React.FC<LedBoardModuleProps> = ({
   };
 
   const handleToggleStatus = async (record: OECRecord) => {
-    const current = record.status || 'Active';
+    const current = normalizeDispatchStatus(record.status);
     const next: DispatchStatus =
-      current === 'Active' ? 'Pending' : current === 'Pending' ? 'Inactive' : 'Active';
+      current === 'ACTIVE' ? 'Pending' : current === 'PENDING' ? 'Inactive' : 'Active';
 
     try {
       await update(ref(db, `oec_board/${record.id}`), {
@@ -220,11 +275,14 @@ export const LedBoardModule: React.FC<LedBoardModuleProps> = ({
   };
 
   const handleStartEdit = (r: OECRecord) => {
+    const norm = normalizeDispatchStatus(r.status);
+    const normalizedStatus: DispatchStatus =
+      norm === 'PENDING' ? 'Pending' : norm === 'INACTIVE' ? 'Inactive' : 'Active';
     setEditingRecord(r);
     setDataInfo(r.dataInfo || '');
     setBoardInfo(r.boardInfo || '');
     setProgress(r.progress || '');
-    setStatus(r.status || 'Active');
+    setStatus(normalizedStatus);
     setValidationError(null);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -255,8 +313,7 @@ export const LedBoardModule: React.FC<LedBoardModuleProps> = ({
     const speedLabel = getScrollSpeedLabel(scrollSpeedSlider);
 
     try {
-      const scrollingRef = ref(db, 'scrolling_text_settings');
-      await set(scrollingRef, {
+      await set(ref(db, 'scrolling_text_settings'), {
         text: scrollingText.trim(),
         animationType,
         speed: speedLabel,
@@ -266,8 +323,14 @@ export const LedBoardModule: React.FC<LedBoardModuleProps> = ({
         speedValue: scrollSpeedSlider,
         updatedAt: Date.now(),
       });
+      await update(ref(db, 'oec_board_settings'), {
+        tickerText: scrollingText.trim(),
+        tickerAnimationType: animationType,
+        tickerSpeed: speedLabel,
+        updatedAt: Date.now(),
+      });
       onScrollingSaved(Date.now());
-      showToast('Live ticker saved to /scrolling_text_settings');
+      showToast('Ticker saved to /scrolling_text_settings & /oec_board_settings');
     } catch (err: any) {
       showToast('Failed to save ticker settings: ' + err.message, 'error');
     } finally {
@@ -283,40 +346,23 @@ export const LedBoardModule: React.FC<LedBoardModuleProps> = ({
       (r.boardInfo || '').toLowerCase().includes(q) ||
       (r.progress || '').toLowerCase().includes(q);
     const matchesStatus =
-      filterStatus === 'ALL' || (r.status || 'Active').toUpperCase() === filterStatus.toUpperCase();
+      filterStatus === 'ALL' ||
+      normalizeDispatchStatus(r.status) === normalizeDispatchStatus(filterStatus);
     return matchesSearch && matchesStatus;
   });
 
-  const renderLedSignal = (st: DispatchStatus) => {
-    if (st === 'Pending') {
-      return (
-        <span className="inline-flex items-center gap-2 text-xs font-medium text-amber-400">
-          <span
-            className="w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0"
-            style={{ boxShadow: '0 0 8px rgba(245, 158, 11, 0.8)' }}
-          />
-          <span>Pending</span>
-        </span>
-      );
-    }
-    if (st === 'Inactive') {
-      return (
-        <span className="inline-flex items-center gap-2 text-xs font-medium text-red-400">
-          <span
-            className="w-2.5 h-2.5 rounded-full bg-red-500 shrink-0"
-            style={{ boxShadow: '0 0 8px rgba(239, 68, 68, 0.8)' }}
-          />
-          <span>Inactive</span>
-        </span>
-      );
-    }
+  const renderLedSignal = (rawStatus?: string) => {
+    const led = getStatusLedStyle(rawStatus, signalColors);
     return (
-      <span className="inline-flex items-center gap-2 text-xs font-medium text-emerald-400">
+      <span className="inline-flex items-center gap-2 text-xs font-semibold" style={{ color: led.textColor }}>
         <span
-          className="w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0"
-          style={{ boxShadow: '0 0 8px rgba(16, 185, 129, 0.85)' }}
+          className="w-2.5 h-2.5 rounded-full shrink-0"
+          style={{
+            backgroundColor: led.dotColor,
+            boxShadow: `0 0 8px ${led.glowColor}`,
+          }}
         />
-        <span>Active</span>
+        <span>{led.label}</span>
       </span>
     );
   };
@@ -446,7 +492,7 @@ export const LedBoardModule: React.FC<LedBoardModuleProps> = ({
               Live LED Board Signals ({records.length})
             </h2>
             <p className="text-xs text-zinc-400 mt-0.5">
-              Green = Active · Amber = Pending · Red = Inactive · Click any status button to cycle live
+              Green = Active · Amber = Pending · Red = Inactive · Click toggle to cycle live status
             </p>
           </div>
 
@@ -520,30 +566,37 @@ export const LedBoardModule: React.FC<LedBoardModuleProps> = ({
                 </tr>
               ) : (
                 filteredRecords.map((r) => {
-                  const st: DispatchStatus = (r.status as DispatchStatus) || 'Active';
+                  const led = getStatusLedStyle(r.status, signalColors);
                   return (
                     <tr key={r.id} className="hover:bg-zinc-800/30 transition-colors">
-                      <td className="py-3 px-5 whitespace-nowrap">{renderLedSignal(st)}</td>
-                      <td className="py-3 px-5 font-mono tabular-nums font-semibold text-white">
+                      <td className="py-3 px-5 whitespace-nowrap">{renderLedSignal(r.status)}</td>
+                      <td
+                        className="py-3 px-5 font-mono tabular-nums font-semibold"
+                        style={{ color: led.textColor }}
+                      >
                         {r.dataInfo || '—'}
                       </td>
                       <td className="py-3 px-5 text-zinc-200">{r.boardInfo || '—'}</td>
-                      <td className="py-3 px-5 font-mono tabular-nums text-zinc-300">{r.progress || '—'}</td>
+                      <td
+                        className="py-3 px-5 font-mono tabular-nums"
+                        style={{ color: led.textColor }}
+                      >
+                        {r.progress || '—'}
+                      </td>
                       <td className="py-3 px-5">
                         <button
                           type="button"
                           onClick={() => handleToggleStatus(r)}
-                          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-medium border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                            st === 'Active'
-                              ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/20'
-                              : st === 'Pending'
-                              ? 'bg-amber-500/10 text-amber-300 border-amber-500/30 hover:bg-amber-500/20'
-                              : 'bg-red-500/10 text-red-300 border-red-500/30 hover:bg-red-500/20'
-                          }`}
-                          title="Click to cycle status: Active → Pending → Inactive"
+                          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-medium border transition-colors whitespace-nowrap shrink-0 cursor-pointer hover:brightness-110"
+                          style={{
+                            backgroundColor: led.badgeBg,
+                            borderColor: led.borderColor,
+                            color: led.badgeColor,
+                          }}
+                          title="Click to cycle status: ACTIVE → PENDING → INACTIVE"
                         >
                           <RefreshCw className="w-3 h-3" />
-                          <span>Cycle ({st})</span>
+                          <span>Cycle ({led.label})</span>
                         </button>
                       </td>
                       <td className="py-3 px-5 text-right whitespace-nowrap">
@@ -575,7 +628,365 @@ export const LedBoardModule: React.FC<LedBoardModuleProps> = ({
         </div>
       </section>
 
-      {/* 3. Live Ticker Control */}
+      {/* 3. ADVANCED LED BEHAVIOUR CONTROL (Syncs to /oec_board_settings) */}
+      <section className="bg-[#13161b] border border-zinc-800/90 rounded-xl p-5 sm:p-6 space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-zinc-800/80">
+          <div className="flex items-center gap-3">
+            <div
+              className="w-9 h-9 rounded-lg flex items-center justify-center border shrink-0"
+              style={{ backgroundColor: activeTheme.badgeBg, borderColor: activeTheme.borderColor }}
+            >
+              <Sliders className="w-4 h-4" style={{ color: activeTheme.primaryColor }} />
+            </div>
+            <div>
+              <h2 className="text-base sm:text-lg font-bold text-white font-display tracking-tight">
+                Advanced LED Behaviour Control
+              </h2>
+              <p className="text-xs text-zinc-400 mt-0.5">
+                Angle, Animation Effect, LED Text Theme, Signal Colors & Speed synced to{' '}
+                <span className="font-mono text-emerald-400">/oec_board_settings</span>
+              </p>
+            </div>
+          </div>
+
+          {isSavingSettings && (
+            <span className="inline-flex items-center gap-1.5 text-xs font-mono text-amber-400">
+              <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+              <span>Syncing to RTDB...</span>
+            </span>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          {/* Angle Control */}
+          <div className="space-y-1.5">
+            <label className="block text-xs font-medium text-zinc-300">
+              Board Angle (Perspective Mount)
+            </label>
+            <select
+              value={boardAngle}
+              onChange={(e) => {
+                const angle = e.target.value as BoardAngle;
+                setBoardAngle(angle);
+                saveBoardSettingsToFirebase({ angle });
+              }}
+              className="w-full bg-[#0c0e11] border border-zinc-800 focus:border-emerald-500 rounded-lg px-3.5 py-2.5 text-sm text-white outline-none cursor-pointer transition-colors"
+            >
+              {BOARD_ANGLES.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.label}
+                </option>
+              ))}
+            </select>
+            <p className="text-xs text-zinc-500">
+              {BOARD_ANGLES.find((a) => a.id === boardAngle)?.description}
+            </p>
+          </div>
+
+          {/* Animation Control */}
+          <div className="space-y-1.5">
+            <label className="block text-xs font-medium text-zinc-300">
+              Animation Effect (LED Board Transitions)
+            </label>
+            <select
+              value={animationEffect}
+              onChange={(e) => {
+                const effect = e.target.value as BoardAnimationEffect;
+                setAnimationEffect(effect);
+                saveBoardSettingsToFirebase({ effect });
+              }}
+              className="w-full bg-[#0c0e11] border border-zinc-800 focus:border-emerald-500 rounded-lg px-3.5 py-2.5 text-sm text-white outline-none cursor-pointer transition-colors"
+            >
+              {BOARD_ANIMATION_EFFECTS.map((ef) => (
+                <option key={ef.id} value={ef.id}>
+                  {ef.label}
+                </option>
+              ))}
+            </select>
+            <p className="text-xs text-zinc-500">
+              {BOARD_ANIMATION_EFFECTS.find((ef) => ef.id === animationEffect)?.description}
+            </p>
+          </div>
+
+          {/* LED Color Theme */}
+          <div className="space-y-1.5">
+            <label className="block text-xs font-medium text-zinc-300">
+              LED Color Theme (Board Text & Glow)
+            </label>
+            <div className="flex items-center gap-3">
+              <span
+                className="w-4 h-4 rounded-full shrink-0"
+                style={{
+                  backgroundColor: activeTheme.primaryColor,
+                  boxShadow: `0 0 10px ${activeTheme.primaryColor}`,
+                }}
+              />
+              <select
+                value={selectedThemeId}
+                onChange={(e) => {
+                  const id = e.target.value;
+                  setSelectedThemeId(id);
+                  saveBoardSettingsToFirebase({ themeId: id });
+                }}
+                className="w-full bg-[#0c0e11] border border-zinc-800 focus:border-emerald-500 rounded-lg px-3.5 py-2.5 text-sm text-white outline-none cursor-pointer transition-colors"
+              >
+                {LED_THEMES_CONFIG.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name} ({t.category})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <p className="text-xs text-zinc-500">
+              Text color:{' '}
+              <span className="font-mono" style={{ color: activeTheme.textColor }}>
+                {activeTheme.textColor}
+              </span>
+            </p>
+          </div>
+
+          {/* Animation Speed */}
+          <div className="space-y-2.5 bg-[#0c0e11] border border-zinc-800 rounded-lg p-3.5">
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="font-medium text-zinc-300">Animation Speed</span>
+              <div className="flex items-center gap-1 p-0.5 bg-[#13161b] border border-zinc-800 rounded-md">
+                {(['Slow', 'Normal', 'Fast'] as const).map((mode) => {
+                  const isActive = currentSpeedMode === mode;
+                  return (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => {
+                        const val = getValueFromSpeedMode(mode);
+                        setAnimationSpeed(val);
+                        saveBoardSettingsToFirebase({ speedVal: val });
+                      }}
+                      className={`px-2.5 py-1 rounded text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                        isActive ? 'bg-emerald-500/20 text-emerald-300' : 'text-zinc-400 hover:text-zinc-200'
+                      }`}
+                    >
+                      {mode}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <input
+              type="range"
+              min="1"
+              max="5"
+              step="1"
+              value={animationSpeed}
+              onChange={(e) => {
+                const val = parseInt(e.target.value, 10);
+                setAnimationSpeed(val);
+                saveBoardSettingsToFirebase({ speedVal: val });
+              }}
+              className="w-full h-2 bg-zinc-800 rounded-lg appearance-none cursor-pointer"
+              style={{ accentColor: activeTheme.primaryColor }}
+            />
+
+            <div className="flex items-center justify-between text-xs font-mono tabular-nums text-zinc-400">
+              <span>Slow (12s)</span>
+              <span className="text-emerald-400 font-semibold">
+                {speedDetails.mode} · {speedDetails.flipSpeed} flip / {speedDetails.blinkDuration} blink
+              </span>
+              <span>Fast (3s)</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Active / Pending / Inactive Signal Colors */}
+        <div className="bg-[#0c0e11] border border-zinc-800 rounded-xl p-4 space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <div className="text-xs font-semibold text-zinc-200">
+                Status LED Signal Colors (Active / Pending / Inactive)
+              </div>
+              <p className="text-[11px] text-zinc-500">
+                Customize signal indicator & badge LED colors rendered on the live dispatch board
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setSignalColors(DEFAULT_SIGNAL_COLORS);
+                saveBoardSettingsToFirebase({ signals: DEFAULT_SIGNAL_COLORS });
+              }}
+              className="inline-flex items-center gap-1.5 text-xs text-zinc-400 hover:text-emerald-400 cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Reset Signal Colors</span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {(
+              [
+                { key: 'active', label: 'Active Signal' },
+                { key: 'pending', label: 'Pending Signal' },
+                { key: 'inactive', label: 'Inactive Signal' },
+              ] as const
+            ).map((sig) => (
+              <label
+                key={sig.key}
+                className="flex items-center justify-between gap-3 px-3.5 py-2.5 bg-[#13161b] border border-zinc-800 rounded-lg cursor-pointer hover:border-zinc-700"
+              >
+                <span className="flex items-center gap-2 text-xs font-medium text-zinc-200">
+                  <span
+                    className="w-3 h-3 rounded-full shrink-0"
+                    style={{
+                      backgroundColor: signalColors[sig.key],
+                      boxShadow: `0 0 8px ${signalColors[sig.key]}`,
+                    }}
+                  />
+                  <span>{sig.label}</span>
+                </span>
+                <span className="flex items-center gap-2">
+                  <span className="text-[11px] font-mono text-zinc-400 uppercase">
+                    {signalColors[sig.key]}
+                  </span>
+                  <input
+                    type="color"
+                    value={signalColors[sig.key]}
+                    onChange={(e) => {
+                      const next = { ...signalColors, [sig.key]: e.target.value };
+                      setSignalColors(next);
+                      saveBoardSettingsToFirebase({ signals: next, notify: false });
+                    }}
+                    className="w-6 h-6 bg-transparent border-0 p-0 cursor-pointer rounded"
+                  />
+                </span>
+              </label>
+            ))}
+          </div>
+        </div>
+
+        {/* Live Perspective & Behaviour Preview */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between text-xs text-zinc-400">
+            <span className="font-medium text-zinc-300">Live Board Perspective & Signal Preview</span>
+            <span className="font-mono text-zinc-400">
+              {boardAngle} · {animationEffect} · {speedDetails.mode}
+            </span>
+          </div>
+          <div className="bg-black border border-zinc-800 rounded-xl p-5 overflow-hidden flex items-center justify-center">
+            <div
+              className="w-full max-w-2xl bg-[#07080a] border-2 rounded-xl p-4 transition-all duration-500"
+              style={{
+                borderColor: activeTheme.primaryColor,
+                boxShadow: `0 0 24px ${activeTheme.glowColor}`,
+                ...getBoardAngleTransformStyle(boardAngle),
+              }}
+            >
+              <div
+                className="flex items-center justify-between border-b pb-2 mb-2 text-xs font-mono font-bold"
+                style={{ borderColor: activeTheme.borderColor, color: activeTheme.primaryColor }}
+              >
+                <span>SOUTH KOREA & OEC INFO</span>
+                <span>{activeTheme.name.toUpperCase()}</span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3 pb-2 mb-2 border-b border-zinc-800/80 text-[10px] font-mono">
+                <span className="inline-flex items-center gap-1.5 font-bold" style={{ color: signalColors.active }}>
+                  <span
+                    className="w-2 h-2 rounded-full"
+                    style={{ backgroundColor: signalColors.active, boxShadow: `0 0 6px ${signalColors.active}` }}
+                  />
+                  <span>ACTIVE (GREEN)</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5 font-bold" style={{ color: signalColors.pending }}>
+                  <span
+                    className="w-2 h-2 rounded-full"
+                    style={{ backgroundColor: signalColors.pending, boxShadow: `0 0 6px ${signalColors.pending}` }}
+                  />
+                  <span>PENDING (AMBER)</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5 font-bold" style={{ color: signalColors.inactive }}>
+                  <span
+                    className="w-2 h-2 rounded-full"
+                    style={{ backgroundColor: signalColors.inactive, boxShadow: `0 0 6px ${signalColors.inactive}` }}
+                  />
+                  <span>INACTIVE (RED)</span>
+                </span>
+              </div>
+
+              <div
+                className="divide-y divide-zinc-900/90"
+                style={getBoardAnimationStyle(animationEffect, animationSpeed)}
+              >
+                {(records.length > 0
+                  ? records.slice(0, 3)
+                  : [
+                      { id: 'p1', dataInfo: 'OEC-8840', boardInfo: 'Seoul Incheon', progress: '12:15', status: 'Active' },
+                      { id: 'p2', dataInfo: 'OEC-8845', boardInfo: 'Busan Gimhae', progress: '13:40', status: 'Pending' },
+                      { id: 'p3', dataInfo: 'OEC-8812', boardInfo: 'Daegu Intl', progress: 'Closed', status: 'Inactive' },
+                    ]
+                ).map((row) => {
+                  const led = getStatusLedStyle(row.status, signalColors);
+                  return (
+                    <div
+                      key={row.id}
+                      className="grid grid-cols-12 gap-2 text-xs font-mono items-center py-1.5"
+                    >
+                      <div
+                        className="col-span-4 flex items-center gap-2 font-bold"
+                        style={{ color: led.textColor, textShadow: `0 0 6px ${led.glowColor}` }}
+                      >
+                        <span
+                          className="w-2 h-2 rounded-full shrink-0"
+                          style={{
+                            backgroundColor: led.dotColor,
+                            boxShadow: `0 0 6px ${led.glowColor}`,
+                          }}
+                        />
+                        <span className="truncate">{row.dataInfo || 'OEC-8840'}</span>
+                      </div>
+                      <div className="col-span-4 text-zinc-200 truncate">
+                        {row.boardInfo || 'Seoul Incheon'}
+                      </div>
+                      <div className="col-span-2 truncate" style={{ color: led.textColor }}>
+                        {row.progress || '12:15'}
+                      </div>
+                      <div className="col-span-2 text-right">
+                        <span
+                          className="px-1.5 py-0.5 rounded text-[10px] font-bold border"
+                          style={{
+                            color: led.badgeColor,
+                            borderColor: led.borderColor,
+                            backgroundColor: led.badgeBg,
+                          }}
+                        >
+                          {led.label}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={() => saveBoardSettingsToFirebase({ notify: true })}
+            disabled={isSavingSettings}
+            className="w-full sm:w-auto px-6 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-bold text-sm rounded-lg transition-colors flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+          >
+            {isSavingSettings ? (
+              <RefreshCw className="w-4 h-4 animate-spin" />
+            ) : (
+              <Save className="w-4 h-4" />
+            )}
+            <span>Save All LED Behaviour Settings</span>
+          </button>
+        </div>
+      </section>
+
+      {/* 4. Live Ticker Control */}
       <section className="bg-[#13161b] border border-zinc-800/90 rounded-xl p-5 sm:p-6 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-zinc-800/80">
           <div className="flex items-center gap-3">
@@ -587,7 +998,9 @@ export const LedBoardModule: React.FC<LedBoardModuleProps> = ({
                 Live Ticker Control
               </h2>
               <p className="text-xs text-zinc-400 mt-0.5">
-                Broadcasts scrolling notices to <span className="font-mono text-emerald-400">/scrolling_text_settings</span>
+                Broadcasts scrolling notices to{' '}
+                <span className="font-mono text-emerald-400">/scrolling_text_settings</span> &{' '}
+                <span className="font-mono text-emerald-400">/oec_board_settings</span>
               </p>
             </div>
           </div>
@@ -657,7 +1070,7 @@ export const LedBoardModule: React.FC<LedBoardModuleProps> = ({
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-1.5">
-              <label className="block text-xs font-medium text-zinc-300">Animation Type</label>
+              <label className="block text-xs font-medium text-zinc-300">Ticker Animation Type</label>
               <select
                 value={animationType}
                 onChange={(e) => setAnimationType(e.target.value)}
@@ -676,7 +1089,7 @@ export const LedBoardModule: React.FC<LedBoardModuleProps> = ({
 
             <div className="space-y-2.5 bg-[#0c0e11] border border-zinc-800 rounded-lg p-3.5">
               <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="font-medium text-zinc-300">Speed Control</span>
+                <span className="font-medium text-zinc-300">Ticker Speed</span>
                 <div className="flex items-center gap-1 p-0.5 bg-[#13161b] border border-zinc-800 rounded-md">
                   {(['Slow', 'Normal', 'Fast'] as const).map((mode) => {
                     const active = scrollSpeed === mode;
@@ -717,7 +1130,6 @@ export const LedBoardModule: React.FC<LedBoardModuleProps> = ({
             </div>
           </div>
 
-          {/* Live Ticker Preview */}
           <div className="space-y-2">
             <div className="flex items-center justify-between text-xs text-zinc-400">
               <span className="flex items-center gap-1.5 font-medium text-zinc-300">
@@ -758,103 +1170,6 @@ export const LedBoardModule: React.FC<LedBoardModuleProps> = ({
               )}
               <span>{isSavingScrollingText ? 'Saving Ticker...' : 'Save Live Ticker'}</span>
             </button>
-          </div>
-        </div>
-      </section>
-
-      {/* 4. LED Theme & Page-Flip Speed Settings */}
-      <section className="bg-[#13161b] border border-zinc-800/90 rounded-xl p-5 sm:p-6 space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-zinc-800/80">
-          <div className="flex items-center gap-3">
-            <div
-              className="w-9 h-9 rounded-lg flex items-center justify-center border shrink-0"
-              style={{ backgroundColor: activeTheme.badgeBg, borderColor: activeTheme.borderColor }}
-            >
-              <Palette className="w-4 h-4" style={{ color: activeTheme.primaryColor }} />
-            </div>
-            <div>
-              <h2 className="text-base sm:text-lg font-bold text-white font-display tracking-tight">
-                Theme Settings
-              </h2>
-              <p className="text-xs text-zinc-400 mt-0.5">
-                Syncs LED theme & page-flip speed to{' '}
-                <span className="font-mono text-emerald-400">/oec_board_settings</span>
-              </p>
-            </div>
-          </div>
-
-          {isSavingThemeSettings && (
-            <span className="inline-flex items-center gap-1.5 text-xs font-mono text-amber-400">
-              <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-              <span>Syncing...</span>
-            </span>
-          )}
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
-          {/* Theme Dropdown Selector */}
-          <div className="space-y-1.5">
-            <label className="block text-xs font-medium text-zinc-300">
-              LED Board Theme
-            </label>
-            <div className="flex items-center gap-3">
-              <span
-                className="w-4 h-4 rounded-full shrink-0"
-                style={{
-                  backgroundColor: activeTheme.primaryColor,
-                  boxShadow: `0 0 10px ${activeTheme.primaryColor}`,
-                }}
-              />
-              <select
-                value={selectedThemeId}
-                onChange={(e) => {
-                  const id = e.target.value;
-                  setSelectedThemeId(id);
-                  saveThemeSettingsToFirebase(id, animationSpeed);
-                }}
-                className="w-full bg-[#0c0e11] border border-zinc-800 focus:border-emerald-500 rounded-lg px-3.5 py-2.5 text-sm text-white outline-none cursor-pointer transition-colors"
-              >
-                {LED_THEMES_CONFIG.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name} ({t.category})
-                  </option>
-                ))}
-              </select>
-            </div>
-            <p className="text-xs text-zinc-500">
-              Active color: <span className="font-mono" style={{ color: activeTheme.primaryColor }}>{activeTheme.primaryColor}</span>
-            </p>
-          </div>
-
-          {/* Page-Flip Speed Control */}
-          <div className="space-y-2.5 bg-[#0c0e11] border border-zinc-800 rounded-lg p-3.5">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-medium text-zinc-300">Page-Flip Speed</span>
-              <span className="font-mono tabular-nums text-emerald-400 font-semibold">
-                {speedDetails.label} ({speedDetails.flipSpeed} flip / {speedDetails.blinkDuration} blink)
-              </span>
-            </div>
-
-            <input
-              type="range"
-              min="1"
-              max="5"
-              step="1"
-              value={animationSpeed}
-              onChange={(e) => {
-                const val = parseInt(e.target.value, 10);
-                setAnimationSpeed(val);
-                saveThemeSettingsToFirebase(selectedThemeId, val);
-              }}
-              className="w-full h-2 bg-zinc-800 rounded-lg appearance-none cursor-pointer"
-              style={{ accentColor: activeTheme.primaryColor }}
-            />
-
-            <div className="flex items-center justify-between text-xs font-mono tabular-nums text-zinc-400">
-              <span>Slow (12s)</span>
-              <span>Normal (7s)</span>
-              <span>Fast (3s)</span>
-            </div>
           </div>
         </div>
       </section>

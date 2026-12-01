@@ -1,8 +1,28 @@
 export type DispatchStatus = 'Active' | 'Pending' | 'Inactive';
 
-export type AdminTab = 'dashboard' | 'led-board' | 'gallery';
+export type AdminTab = 'dashboard' | 'led-board';
 
-export type MediaCategory = 'Results' | 'Photos' | 'Videos';
+export type BoardAngle =
+  | 'Straight'
+  | 'Tilted Left'
+  | 'Tilted Right'
+  | 'Curved perspective';
+
+export type BoardAnimationEffect =
+  | 'None'
+  | 'Fade In/Out'
+  | 'Slide Left'
+  | 'Slide Right'
+  | 'Flip'
+  | 'Blink';
+
+export type LedSpeedMode = 'Slow' | 'Normal' | 'Fast';
+
+export interface SignalColors {
+  active: string;
+  pending: string;
+  inactive: string;
+}
 
 export interface OECRecord {
   id: string;
@@ -24,23 +44,6 @@ export interface OECFormData {
   status: DispatchStatus;
   oecNumber?: string;
   countryInfo?: string;
-}
-
-export interface GalleryMediaItem {
-  id: string;
-  title: string;
-  description: string;
-  category: string;
-  date: string;
-  downloadURL: string;
-  url?: string;
-  fileName: string;
-  fileType: string;
-  fileSize: number;
-  storagePath: string;
-  mediaType: 'image' | 'video' | 'pdf';
-  createdAt: number;
-  updatedAt?: number;
 }
 
 export interface LEDTheme {
@@ -72,6 +75,10 @@ export interface BoardTheme {
 export interface BoardSettings {
   themeId: string;
   animationSpeed: number;
+  animationSpeedMode?: LedSpeedMode;
+  boardAngle?: BoardAngle;
+  animationEffect?: BoardAnimationEffect;
+  signalColors?: SignalColors;
   flipIntervalSeconds: number;
   blinkRateSeconds: number;
   updatedAt?: number;

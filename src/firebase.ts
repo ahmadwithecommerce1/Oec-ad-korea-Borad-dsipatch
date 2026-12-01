@@ -1,6 +1,5 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getDatabase } from 'firebase/database';
-import { getStorage } from 'firebase/storage';
 
 export const firebaseConfig = {
   apiKey: "AIzaSyDOflQBHU_zmXZmgayqiGM4zokzJaTsqOo",
@@ -16,6 +15,5 @@ export const firebaseConfig = {
 const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 export const database = getDatabase(app);
 export const db = database;
-export const storage = getStorage(app);
 
 export default app;

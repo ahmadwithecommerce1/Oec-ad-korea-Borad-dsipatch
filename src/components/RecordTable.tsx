@@ -2,17 +2,14 @@ import React, { useState } from 'react';
 import { 
   Pencil, 
   Trash2, 
-  CheckCircle, 
   Clock, 
-  MinusCircle, 
   Search, 
-  Filter, 
   Plane, 
   RefreshCw,
-  ExternalLink,
   AlertTriangle
 } from 'lucide-react';
 import { DispatchStatus, OECRecord } from '../types';
+import { normalizeDispatchStatus, getStatusLedStyle } from '../constants/themes';
 
 interface RecordTableProps {
   records: OECRecord[];
@@ -36,9 +33,10 @@ export const RecordTable: React.FC<RecordTableProps> = ({
   const [recordToDelete, setRecordToDelete] = useState<OECRecord | null>(null);
 
   // Helper for next status in toggle cycle
-  const getNextStatus = (current: DispatchStatus): DispatchStatus => {
-    if (current === 'Active') return 'Pending';
-    if (current === 'Pending') return 'Inactive';
+  const getNextStatus = (current: string): DispatchStatus => {
+    const norm = normalizeDispatchStatus(current);
+    if (norm === 'ACTIVE') return 'Pending';
+    if (norm === 'PENDING') return 'Inactive';
     return 'Active';
   };
 
@@ -50,42 +48,42 @@ export const RecordTable: React.FC<RecordTableProps> = ({
     const query = searchTerm.toLowerCase();
 
     const matchesSearch = !query || dataVal.includes(query) || boardVal.includes(query) || prog.includes(query);
-    const matchesFilter = filterStatus === 'ALL' || (rec.status || 'Active').toUpperCase() === filterStatus.toUpperCase();
+    const matchesFilter =
+      filterStatus === 'ALL' ||
+      normalizeDispatchStatus(rec.status) === normalizeDispatchStatus(filterStatus);
 
     return matchesSearch && matchesFilter;
   });
 
   const renderStatusBadge = (rec: OECRecord) => {
-    const status: DispatchStatus = rec.status || 'Active';
+    const norm = normalizeDispatchStatus(rec.status);
+    const status: DispatchStatus =
+      norm === 'PENDING' ? 'Pending' : norm === 'INACTIVE' ? 'Inactive' : 'Active';
     const nextStatus = getNextStatus(status);
 
     let badgeClass = '';
     let dotClass = '';
-    let Icon = CheckCircle;
 
-    if (status === 'Active') {
+    if (norm === 'ACTIVE') {
       badgeClass = 'bg-emerald-500/15 text-emerald-400 border-emerald-500/40 hover:bg-emerald-500/25 shadow-[0_0_12px_rgba(16,185,129,0.15)]';
       dotClass = 'bg-emerald-400 animate-pulse';
-      Icon = CheckCircle;
-    } else if (status === 'Pending') {
+    } else if (norm === 'PENDING') {
       badgeClass = 'bg-amber-500/15 text-amber-400 border-amber-500/40 hover:bg-amber-500/25 shadow-[0_0_12px_rgba(245,158,11,0.15)]';
       dotClass = 'bg-amber-400';
-      Icon = Clock;
     } else {
-      badgeClass = 'bg-zinc-800 text-zinc-400 border-zinc-700 hover:bg-zinc-700/60';
-      dotClass = 'bg-zinc-500';
-      Icon = MinusCircle;
+      badgeClass = 'bg-red-500/15 text-red-400 border-red-500/40 hover:bg-red-500/25 shadow-[0_0_12px_rgba(239,68,68,0.15)]';
+      dotClass = 'bg-red-400';
     }
 
     return (
       <button
         type="button"
         onClick={() => onToggleStatus(rec.id, status)}
-        title={`Status: ${status}. Click to change to ${nextStatus}`}
+        title={`Status: ${norm}. Click to change to ${nextStatus}`}
         className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border transition-all cursor-pointer select-none group ${badgeClass}`}
       >
         <span className={`w-2 h-2 rounded-full ${dotClass}`} />
-        <span>{status}</span>
+        <span>{norm}</span>
         <span className="text-[10px] opacity-0 group-hover:opacity-100 transition-opacity ml-1 text-zinc-400">
           ↻
         </span>
@@ -199,6 +197,7 @@ export const RecordTable: React.FC<RecordTableProps> = ({
                 const dataVal = record.dataInfo || record.oecNumber || (record as any).oec || (record as any).flight || 'N/A';
                 const boardVal = record.boardInfo || record.countryInfo || (record as any).country || (record as any).origin || '—';
                 const progress = record.progress || (record as any).time || (record as any).departure || '—';
+                const led = getStatusLedStyle(record.status);
 
                 return (
                   <tr
@@ -208,7 +207,10 @@ export const RecordTable: React.FC<RecordTableProps> = ({
                     {/* LED Signals Data Info */}
                     <td className="py-4 px-4 sm:px-6">
                       <div className="flex items-center gap-2">
-                        <span className="font-mono-led font-bold text-white text-sm sm:text-base tracking-wide bg-[#111215] px-2.5 py-1 rounded border border-[#282c35] text-emerald-300">
+                        <span
+                          className="font-mono-led font-bold text-sm sm:text-base tracking-wide bg-[#111215] px-2.5 py-1 rounded border border-[#282c35]"
+                          style={{ color: led.textColor }}
+                        >
                           {dataVal}
                         </span>
                       </div>
@@ -223,7 +225,10 @@ export const RecordTable: React.FC<RecordTableProps> = ({
 
                     {/* Progress */}
                     <td className="py-4 px-4 sm:px-6">
-                      <div className="inline-flex items-center gap-1.5 text-zinc-300 text-xs sm:text-sm bg-[#121317] px-2.5 py-1 rounded border border-[#23262f]">
+                      <div
+                        className="inline-flex items-center gap-1.5 text-xs sm:text-sm bg-[#121317] px-2.5 py-1 rounded border border-[#23262f]"
+                        style={{ color: led.textColor }}
+                      >
                         <Clock className="w-3.5 h-3.5 text-zinc-500" />
                         <span>{progress}</span>
                       </div>

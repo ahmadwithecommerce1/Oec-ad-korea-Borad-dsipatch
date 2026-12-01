@@ -1,19 +1,23 @@
 import type { CSSProperties } from 'react';
-import { BoardTheme, BoardSettings, LEDTheme } from '../types';
+import {
+  BoardTheme,
+  BoardSettings,
+  LEDTheme,
+  BoardAngle,
+  BoardAnimationEffect,
+  LedSpeedMode,
+  SignalColors,
+} from '../types';
 
 export const LED_THEMES_CONFIG: LEDTheme[] = [
   { id: 'classic-green', key: 'green', name: 'Classic Green', category: 'Vintage Airport', primaryColor: '#10b981', glowColor: 'rgba(16, 185, 129, 0.7)', dotColor: '#059669', borderColor: '#10b98166', badgeBg: 'rgba(16, 185, 129, 0.15)', textColor: '#34d399' },
-  { id: 'amber-gold', key: 'amber', name: 'Amber Gold', category: 'Split-Flap LED', primaryColor: '#f59e0b', glowColor: 'rgba(245, 158, 11, 0.7)', dotColor: '#d97706', borderColor: '#f59e0b66', badgeBg: 'rgba(245, 158, 11, 0.15)', textColor: '#fbbf24' },
+  { id: 'red-alert', key: 'red', name: 'Red', category: 'Emergency Dispatch', primaryColor: '#ef4444', glowColor: 'rgba(239, 68, 68, 0.75)', dotColor: '#dc2626', borderColor: '#ef444466', badgeBg: 'rgba(239, 68, 68, 0.15)', textColor: '#f87171' },
+  { id: 'ice-blue', key: 'blue', name: 'Blue', category: 'Terminal Blue', primaryColor: '#38bdf8', glowColor: 'rgba(56, 189, 248, 0.7)', dotColor: '#0284c7', borderColor: '#38bdf866', badgeBg: 'rgba(56, 189, 248, 0.15)', textColor: '#7dd3fc' },
+  { id: 'amber-gold', key: 'amber', name: 'Amber', category: 'Split-Flap LED', primaryColor: '#f59e0b', glowColor: 'rgba(245, 158, 11, 0.7)', dotColor: '#d97706', borderColor: '#f59e0b66', badgeBg: 'rgba(245, 158, 11, 0.15)', textColor: '#fbbf24' },
+  { id: 'monochrome', key: 'white', name: 'White', category: 'Crisp Monochrome', primaryColor: '#f4f4f5', glowColor: 'rgba(244, 244, 245, 0.6)', dotColor: '#a1a1aa', borderColor: '#e4e4e766', badgeBg: 'rgba(244, 244, 245, 0.15)', textColor: '#fafafa' },
   { id: 'cyan-tech', key: 'cyan', name: 'Cyan Tech', category: 'Air Traffic Control', primaryColor: '#06b6d4', glowColor: 'rgba(6, 182, 212, 0.7)', dotColor: '#0891b2', borderColor: '#06b6d466', badgeBg: 'rgba(6, 182, 212, 0.15)', textColor: '#22d3ee' },
   { id: 'purple-neon', key: 'purple', name: 'Purple Neon', category: 'Synthwave Neon', primaryColor: '#a855f7', glowColor: 'rgba(168, 85, 247, 0.7)', dotColor: '#9333ea', borderColor: '#a855f766', badgeBg: 'rgba(168, 85, 247, 0.15)', textColor: '#c084fc' },
-  { id: 'red-alert', key: 'red', name: 'Red Alert', category: 'Emergency Dispatch', primaryColor: '#ef4444', glowColor: 'rgba(239, 68, 68, 0.75)', dotColor: '#dc2626', borderColor: '#ef444466', badgeBg: 'rgba(239, 68, 68, 0.15)', textColor: '#f87171' },
-  { id: 'monochrome', key: 'white', name: 'Monochrome', category: 'Crisp Minimalist', primaryColor: '#f4f4f5', glowColor: 'rgba(244, 244, 245, 0.6)', dotColor: '#a1a1aa', borderColor: '#e4e4e766', badgeBg: 'rgba(244, 244, 245, 0.15)', textColor: '#fafafa' },
-  { id: 'tokyo-night', key: 'pink', name: 'Tokyo Night', category: 'Night Terminal', primaryColor: '#ec4899', glowColor: 'rgba(236, 72, 153, 0.7)', dotColor: '#db2777', borderColor: '#ec489966', badgeBg: 'rgba(236, 72, 153, 0.15)', textColor: '#f472b6' },
-  { id: 'sunset-orange', key: 'orange', name: 'Sunset Orange', category: 'Industrial Solar', primaryColor: '#f97316', glowColor: 'rgba(249, 115, 22, 0.7)', dotColor: '#ea580c', borderColor: '#f9731666', badgeBg: 'rgba(249, 115, 22, 0.15)', textColor: '#fb923c' },
-  { id: 'ice-blue', key: 'blue', name: 'Ice Blue', category: 'Glacier Blue', primaryColor: '#38bdf8', glowColor: 'rgba(56, 189, 248, 0.7)', dotColor: '#0284c7', borderColor: '#38bdf866', badgeBg: 'rgba(56, 189, 248, 0.15)', textColor: '#7dd3fc' },
-  { id: 'lime-velocity', key: 'lime', name: 'Lime Velocity', category: 'High-Voltage', primaryColor: '#84cc16', glowColor: 'rgba(132, 204, 22, 0.7)', dotColor: '#65a30d', borderColor: '#84cc1666', badgeBg: 'rgba(132, 204, 22, 0.15)', textColor: '#a3e635' },
   { id: 'cyber-yellow', key: 'yellow', name: 'Cyber Yellow', category: 'Hazard Safety', primaryColor: '#eab308', glowColor: 'rgba(234, 179, 8, 0.7)', dotColor: '#ca8a04', borderColor: '#eab30866', badgeBg: 'rgba(234, 179, 8, 0.15)', textColor: '#fde047' },
-  { id: 'phosphor-crt', key: 'crt', name: 'Phosphor CRT', category: 'Retro Mainframe', primaryColor: '#22c55e', glowColor: 'rgba(34, 197, 94, 0.75)', dotColor: '#16a34a', borderColor: '#22c55e66', badgeBg: 'rgba(34, 197, 94, 0.15)', textColor: '#4ade80' },
 ];
 
 export const LED_THEMES: BoardTheme[] = LED_THEMES_CONFIG.map((t) => ({
@@ -28,6 +32,91 @@ export const LED_THEMES: BoardTheme[] = LED_THEMES_CONFIG.map((t) => ({
   textColor: t.textColor,
   headerAccent: t.dotColor,
 }));
+
+export const BOARD_ANGLES: { id: BoardAngle; label: string; description: string }[] = [
+  { id: 'Straight', label: 'Straight (0° Flat)', description: 'Standard flat airport arrival/departure mount' },
+  { id: 'Tilted Left', label: 'Tilted Left (-8° Y)', description: 'Angled left toward terminal concourse walkway' },
+  { id: 'Tilted Right', label: 'Tilted Right (+8° Y)', description: 'Angled right toward immigration checkpoint' },
+  { id: 'Curved perspective', label: 'Curved Perspective', description: 'Overhead concave gantry tilt for wide viewing' },
+];
+
+export const BOARD_ANIMATION_EFFECTS: { id: BoardAnimationEffect; label: string; description: string }[] = [
+  { id: 'None', label: 'None (Static Rows)', description: 'Crisp stationary rows with zero motion' },
+  { id: 'Fade In/Out', label: 'Fade In/Out', description: 'Smooth opacity fade transitions across board rows' },
+  { id: 'Slide Left', label: 'Slide Left', description: 'Rows glide horizontally from right to left' },
+  { id: 'Slide Right', label: 'Slide Right', description: 'Rows glide horizontally from left to right' },
+  { id: 'Flip', label: 'Flip (Split-Flap)', description: 'Airport Solari split-flap 3D flip cycle' },
+  { id: 'Blink', label: 'Blink (Pulse Signal)', description: 'Synchronized LED row & indicator pulse' },
+];
+
+export const DEFAULT_SIGNAL_COLORS: SignalColors = {
+  active: '#10b981',
+  pending: '#f59e0b',
+  inactive: '#ef4444',
+};
+
+export function normalizeDispatchStatus(rawStatus?: string): 'ACTIVE' | 'PENDING' | 'INACTIVE' {
+  const s = String(rawStatus || 'ACTIVE').trim().toUpperCase();
+  if (s === 'PENDING') return 'PENDING';
+  if (s === 'INACTIVE') return 'INACTIVE';
+  return 'ACTIVE';
+}
+
+export function getStatusLedStyle(
+  rawStatus?: string,
+  customSignals?: Partial<SignalColors>
+) {
+  const label = normalizeDispatchStatus(rawStatus);
+  const activeHex = customSignals?.active || DEFAULT_SIGNAL_COLORS.active;
+  const pendingHex = customSignals?.pending || DEFAULT_SIGNAL_COLORS.pending;
+  const inactiveHex = customSignals?.inactive || DEFAULT_SIGNAL_COLORS.inactive;
+
+  if (label === 'PENDING') {
+    const isDefault = pendingHex.toLowerCase() === DEFAULT_SIGNAL_COLORS.pending;
+    return {
+      label,
+      dotColor: pendingHex,
+      textColor: isDefault ? '#fbbf24' : pendingHex,
+      badgeColor: isDefault ? '#fbbf24' : pendingHex,
+      badgeBg: `${pendingHex}22`,
+      borderColor: `${pendingHex}88`,
+      glowColor: `${pendingHex}aa`,
+      isActive: false,
+      isPending: true,
+      isInactive: false,
+    };
+  }
+
+  if (label === 'INACTIVE') {
+    const isDefault = inactiveHex.toLowerCase() === DEFAULT_SIGNAL_COLORS.inactive;
+    return {
+      label,
+      dotColor: inactiveHex,
+      textColor: isDefault ? '#f87171' : inactiveHex,
+      badgeColor: isDefault ? '#f87171' : inactiveHex,
+      badgeBg: `${inactiveHex}22`,
+      borderColor: `${inactiveHex}88`,
+      glowColor: `${inactiveHex}aa`,
+      isActive: false,
+      isPending: false,
+      isInactive: true,
+    };
+  }
+
+  const isDefault = activeHex.toLowerCase() === DEFAULT_SIGNAL_COLORS.active;
+  return {
+    label,
+    dotColor: activeHex,
+    textColor: isDefault ? '#34d399' : activeHex,
+    badgeColor: isDefault ? '#34d399' : activeHex,
+    badgeBg: `${activeHex}22`,
+    borderColor: `${activeHex}88`,
+    glowColor: `${activeHex}aa`,
+    isActive: true,
+    isPending: false,
+    isInactive: false,
+  };
+}
 
 export const TEXT_ANIMATION_STYLES = [
   { id: 'Scroll', label: 'Scroll (Continuous Marquee)', description: 'Smooth continuous scroll from right to left' },
@@ -48,19 +137,44 @@ export const TEXT_ANIMATION_STYLES = [
 export const DEFAULT_BOARD_SETTINGS: BoardSettings = {
   themeId: 'classic-green',
   animationSpeed: 3,
+  animationSpeedMode: 'Normal',
+  boardAngle: 'Straight',
+  animationEffect: 'Flip',
+  signalColors: DEFAULT_SIGNAL_COLORS,
   flipIntervalSeconds: 7,
   blinkRateSeconds: 0.8,
 };
 
 export function getTheme(idOrKey: string): LEDTheme {
+  const normalized = (idOrKey || '').toLowerCase().trim();
   const match = LED_THEMES_CONFIG.find(
-    (t) => t.id === idOrKey || t.key === idOrKey || t.name.toLowerCase() === (idOrKey || '').toLowerCase()
+    (t) =>
+      t.id === idOrKey ||
+      t.key === idOrKey ||
+      t.name.toLowerCase() === normalized ||
+      (normalized.includes('green') && t.key === 'green') ||
+      (normalized.includes('red') && t.key === 'red') ||
+      (normalized.includes('blue') && t.key === 'blue') ||
+      (normalized.includes('amber') && t.key === 'amber') ||
+      (normalized.includes('white') && t.key === 'white')
   );
   return match || LED_THEMES_CONFIG[0];
 }
 
 export function getThemeById(themeId: string): BoardTheme {
   return LED_THEMES.find((t) => t.id === themeId) || LED_THEMES[0];
+}
+
+export function getSpeedModeFromValue(speed: number): LedSpeedMode {
+  if (speed <= 2) return 'Slow';
+  if (speed >= 4) return 'Fast';
+  return 'Normal';
+}
+
+export function getValueFromSpeedMode(mode: LedSpeedMode): number {
+  if (mode === 'Slow') return 1;
+  if (mode === 'Fast') return 5;
+  return 3;
 }
 
 export function calculateSpeedParameters(speed: number): { flipInterval: number; blinkRate: number; label: string } {
@@ -82,12 +196,60 @@ export function calculateSpeedParameters(speed: number): { flipInterval: number;
 
 export function getSpeedDetails(speed: number) {
   switch (speed) {
-    case 1: return { flipSeconds: 12, blinkSeconds: 1.4, flipSpeed: '12s', blinkDuration: '1.4s', label: 'Slow' };
-    case 2: return { flipSeconds: 9, blinkSeconds: 1.1, flipSpeed: '9s', blinkDuration: '1.1s', label: 'Moderate' };
-    case 3: return { flipSeconds: 7, blinkSeconds: 0.8, flipSpeed: '7s', blinkDuration: '0.8s', label: 'Standard' };
-    case 4: return { flipSeconds: 5, blinkSeconds: 0.55, flipSpeed: '5s', blinkDuration: '0.55s', label: 'Brisk' };
-    case 5: return { flipSeconds: 3, blinkSeconds: 0.35, flipSpeed: '3s', blinkDuration: '0.35s', label: 'Fast' };
-    default: return { flipSeconds: 7, blinkSeconds: 0.8, flipSpeed: '7s', blinkDuration: '0.8s', label: 'Standard' };
+    case 1: return { flipSeconds: 12, blinkSeconds: 1.4, effectSeconds: 4.2, flipSpeed: '12s', blinkDuration: '1.4s', label: 'Slow', mode: 'Slow' as LedSpeedMode };
+    case 2: return { flipSeconds: 9, blinkSeconds: 1.1, effectSeconds: 3.4, flipSpeed: '9s', blinkDuration: '1.1s', label: 'Slow', mode: 'Slow' as LedSpeedMode };
+    case 3: return { flipSeconds: 7, blinkSeconds: 0.8, effectSeconds: 2.6, flipSpeed: '7s', blinkDuration: '0.8s', label: 'Normal', mode: 'Normal' as LedSpeedMode };
+    case 4: return { flipSeconds: 5, blinkSeconds: 0.55, effectSeconds: 1.8, flipSpeed: '5s', blinkDuration: '0.55s', label: 'Fast', mode: 'Fast' as LedSpeedMode };
+    case 5: return { flipSeconds: 3, blinkSeconds: 0.35, effectSeconds: 1.2, flipSpeed: '3s', blinkDuration: '0.35s', label: 'Fast', mode: 'Fast' as LedSpeedMode };
+    default: return { flipSeconds: 7, blinkSeconds: 0.8, effectSeconds: 2.6, flipSpeed: '7s', blinkDuration: '0.8s', label: 'Normal', mode: 'Normal' as LedSpeedMode };
+  }
+}
+
+export function getBoardAngleTransformStyle(angle: BoardAngle | string): CSSProperties {
+  switch (angle) {
+    case 'Tilted Left':
+      return {
+        transform: 'perspective(1400px) rotateY(-8deg) rotateX(1deg)',
+        transformOrigin: 'center center',
+      };
+    case 'Tilted Right':
+      return {
+        transform: 'perspective(1400px) rotateY(8deg) rotateX(1deg)',
+        transformOrigin: 'center center',
+      };
+    case 'Curved perspective':
+      return {
+        transform: 'perspective(1100px) rotateX(6deg) scale(0.98)',
+        transformOrigin: 'center top',
+        borderRadius: '1.75rem',
+      };
+    case 'Straight':
+    default:
+      return {
+        transform: 'perspective(1400px) rotateY(0deg) rotateX(0deg)',
+        transformOrigin: 'center center',
+      };
+  }
+}
+
+export function getBoardAnimationStyle(effect: BoardAnimationEffect | string, speedVal: number): CSSProperties {
+  const details = getSpeedDetails(speedVal);
+  const dur = `${details.effectSeconds}s`;
+
+  switch (effect) {
+    case 'Fade In/Out':
+      return { animation: `board-fade ${dur} ease-in-out infinite` };
+    case 'Slide Left':
+      return { animation: `board-slide-left ${dur} ease-in-out infinite` };
+    case 'Slide Right':
+      return { animation: `board-slide-right ${dur} ease-in-out infinite` };
+    case 'Flip':
+      return { animation: `board-flip ${dur} ease-in-out infinite` };
+    case 'Blink':
+      return { animation: `board-blink ${details.blinkDuration} ease-in-out infinite` };
+    case 'None':
+    default:
+      return {};
   }
 }
 
